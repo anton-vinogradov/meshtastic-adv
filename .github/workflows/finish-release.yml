@@ -82,6 +82,24 @@ jobs:
           engine=$(python -c 'import configparser; c=configparser.ConfigParser(); c.read("/tmp/tag-version.properties"); v=c["VERSION"]; print("{}.{}.{}".format(v["major"], v["minor"], v["build"]))')
           echo "engine=$engine" >> "$GITHUB_OUTPUT"
 
+      - name: Download the host verification report
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: host-verification
+          path: host-verification
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the firmware verification report
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: firmware-verification
+          path: firmware-verification
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
       - name: Download the exact firmware artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -127,14 +145,8 @@ jobs:
             -iname '*.rgb332' -o -iname '*config-before*' \) -print -quit)"
           test -z "$(find finish-hil -type f -iname '*.png' \
             ! -path 'finish-hil/media/hero.png' -print -quit)"
-          jq -e '
-            .status == "passed" and .planned == (.results | length) and
-            ([.results[].name] | unique | length) == (.results | length) and
-            all(.results[]; .status == "passed" and .returncode == 0) and
-            (["syntax/python", "syntax/shell", "host/unit", "host/sanitizers",
-              "firmware/build-hil", "firmware/build-release", "firmware/size-release",
-              "firmware/size-hil", "hardware/usb-cardputer"] - [.results[].name] | length) == 0
-          ' finish-hil/report.json >/dev/null
+          jq -se -f scripts/check-release-reports.jq \
+            host-verification/report.json firmware-verification/report.json finish-hil/report.json >/dev/null
           jq -e '
             .failures == 0 and .hil_flash_attempted == true and
             .production_restored == true and .configuration_preserved == true and
@@ -195,6 +207,8 @@ jobs:
             -name 'firmware-*.bin' ! -name '*.factory.bin' -print)
           test "${#factories[@]}" -eq 1
           test "${#apps[@]}" -eq 1
+          test "$(sha256sum "${factories[0]}" | cut -d' ' -f1)" = \
+            "$(jq -er '.release_factory_sha256' finish-hil/usb/summary.json)"
           expected_app_sha=$(jq -er \
             '.release_image_sha256 | select(test("^[0-9a-f]{64}$"))' \
             finish-hil/usb/summary.json)

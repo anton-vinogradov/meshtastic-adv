@@ -311,6 +311,20 @@ def normalized_cover_pixels(payload, label):
     return digest.hexdigest()
 
 
+def login(session, email, password):
+    response = session.post(
+        LOGIN_API,
+        json={"email": email, "password": password},
+        timeout=30,
+        allow_redirects=False,
+    )
+    require_response(response, "login")
+    token = session.cookies.get("m5_auth_token")
+    if not token:
+        raise RuntimeError("login succeeded without m5_auth_token cookie")
+    session.headers.update({"m5_auth_token": token})
+
+
 def publish(session, *, email, password, version, binary, cover, listing_title, listing_description):
     if cover is not None:
         validate_cover(cover)
@@ -333,18 +347,7 @@ def publish(session, *, email, password, version, binary, cover, listing_title, 
             raise RuntimeError("latest M5Burner release requires a reviewed cover")
         verify_listing_metadata(public_firmware, listing_title, listing_description)
 
-    response = session.post(
-        LOGIN_API,
-        json={"email": email, "password": password},
-        timeout=30,
-        allow_redirects=False,
-    )
-    require_response(response, "login")
-    token = session.cookies.get("m5_auth_token")
-    if not token:
-        raise RuntimeError("login succeeded without m5_auth_token cookie")
-    session.headers.update({"m5_auth_token": token})
-
+    login(session, email, password)
     firmware = get_admin_firmware(session)
     item = exact_version_by_name(firmware, version)
     newer_published = any(
@@ -415,35 +418,34 @@ def publish(session, *, email, password, version, binary, cover, listing_title, 
     return file_id
 
 
-def verify_existing_latest(version, binary, cover, listing_title, listing_description):
-    """Verify one already-public latest stable without login or mutation."""
-    validate_cover(cover)
+def latest_file(firmware, version, listing_title, listing_description):
     target_version = stable_version_tuple(version)
     if target_version is None:
         raise RuntimeError(f"invalid stable M5Burner version: {version!r}")
+    verify_listing_metadata(firmware, listing_title, listing_description)
+    item = exact_version_by_name(firmware, version)
+    if not item or item.get("published") is not True or not item.get("file"):
+        raise RuntimeError(f"M5Burner version {version} is not already public")
+    published = [
+        parsed
+        for entry in firmware.get("versions") or []
+        if entry.get("published") is True
+        and (parsed := stable_version_tuple(entry.get("version"))) is not None
+    ]
+    if not published or max(published) != target_version:
+        raise RuntimeError(f"M5Burner version {version} is not the latest public stable")
+    return item["file"]
 
-    def require_latest(firmware):
-        verify_listing_metadata(firmware, listing_title, listing_description)
-        item = exact_version_by_name(firmware, version)
-        if not item or item.get("published") is not True or not item.get("file"):
-            raise RuntimeError(f"M5Burner version {version} is not already public")
-        published = [
-            parsed
-            for entry in firmware.get("versions") or []
-            if entry.get("published") is True
-            and (parsed := stable_version_tuple(entry.get("version"))) is not None
-        ]
-        if not published or max(published) != target_version:
-            raise RuntimeError(f"M5Burner version {version} is not the latest public stable")
-        return item
 
+def verify_existing_latest(version, binary, cover, listing_title, listing_description):
+    """Verify one already-public latest stable without login or mutation."""
+    validate_cover(cover)
     public = get_public_firmware()
-    item = require_latest(public)
-    file_id = item["file"]
+    file_id = latest_file(public, version, listing_title, listing_description)
     verify_public_version(version, file_id)
     public = get_public_firmware()
-    item = require_latest(public)
-    if item.get("file") != file_id:
+    current = latest_file(public, version, listing_title, listing_description)
+    if current != file_id:
         raise RuntimeError("M5Burner latest file changed during verification")
     cover_id = public.get("cover")
     if not isinstance(cover_id, str) or not COVER_ID_RE.fullmatch(cover_id):
@@ -451,9 +453,43 @@ def verify_existing_latest(version, binary, cover, listing_title, listing_descri
     verify_public_cover(cover_id, cover)
     verify_public_binary(file_id, binary)
     public = get_public_firmware()
-    item = require_latest(public)
-    if item.get("file") != file_id or public.get("cover") != cover_id:
+    current = latest_file(public, version, listing_title, listing_description)
+    if current != file_id or public.get("cover") != cover_id:
         raise RuntimeError("M5Burner latest assets changed during verification")
+    return file_id
+
+
+def repair_cover(session, *, email, password, version, binary, cover, previous_cover,
+                 listing_title, listing_description):
+    """Update only a known stale cover on an otherwise verified public release."""
+    validate_cover(cover)
+    normalized_cover_pixels(cover.read_bytes(), "replacement")
+    listing = (version, listing_title, listing_description)
+    file_id = verify_existing_latest(version, binary, previous_cover, listing_title, listing_description)
+    login(session, email, password)
+    firmware = get_admin_firmware(session)
+    public = get_public_firmware()
+    if latest_file(firmware, *listing) != file_id or latest_file(public, *listing) != file_id:
+        raise RuntimeError("M5Burner file changed before cover repair")
+    if firmware.get("cover") != public.get("cover"):
+        raise RuntimeError("M5Burner account and public covers differ")
+    verify_public_cover(public.get("cover"), previous_cover)
+
+    # The editor accepts a multipart update without a firmware part. Sending
+    # the binary here could replace a file people have already downloaded.
+    with cover.open("rb") as image:
+        response = session.put(
+            f"{API}/api/admin/firmware/{FID}/version/{file_id}",
+            data=version_form(firmware, version, include_cover=False),
+            files={"cover": image}, timeout=60, allow_redirects=False,
+        )
+    require_response(response, "cover update")
+    if response.json().get("status") != 1:
+        raise RuntimeError("M5Burner rejected the cover update")
+    if latest_file(get_admin_firmware(session), *listing) != file_id:
+        raise RuntimeError("M5Burner file changed during cover repair")
+    if verify_existing_latest(version, binary, cover, listing_title, listing_description) != file_id:
+        raise RuntimeError("public M5Burner file changed during cover repair")
     return file_id
 
 
@@ -468,6 +504,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-listing-only", action="store_true")
     mode.add_argument("--verify-existing-latest-only", action="store_true")
+    mode.add_argument("--repair-cover-from", type=Path, help="replace only this previous public cover")
     args = parser.parse_args()
 
     try:
@@ -492,6 +529,14 @@ def main():
             raise RuntimeError("M5Burner credentials are required via environment or CLI")
         if args.bin is None or args.cover is None or not args.version:
             raise RuntimeError("M5Burner publish requires --version, --bin, and --cover")
+        if args.repair_cover_from is not None:
+            file_id = repair_cover(
+                requests.Session(), email=args.email, password=args.password, version=args.version,
+                binary=args.bin, cover=args.cover, previous_cover=args.repair_cover_from,
+                listing_title=listing_title, listing_description=listing_description,
+            )
+            print(f"verified repaired cover for M5Burner {args.version} on {file_id}")
+            return
         file_id = publish(
             requests.Session(),
             email=args.email,

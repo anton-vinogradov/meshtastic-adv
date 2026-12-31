@@ -177,6 +177,72 @@ class M5BurnerPublisherTests(unittest.TestCase):
         self.assertEqual(session.updates, 0)
         self.assertEqual(session.publishes, 0)
 
+    def run_cover_repair(self, session, binary_bytes=b"firmware", old_pixels=(4, 5, 6)):
+        old = png((4, 5, 6))
+        new = png((9, 8, 7))
+
+        def get(url, **kwargs):
+            if url.startswith(m5.COVER_CDN + "/"):
+                return BinaryResponse(new if session.updates else old, url=url)
+            return self.public_get(session, binary_bytes, old)(url, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary, previous, cover = root / "fw.bin", root / "previous.png", root / "cover.png"
+            binary.write_bytes(b"firmware")
+            previous.write_bytes(png(old_pixels))
+            cover.write_bytes(new)
+            with mock.patch.object(m5.requests, "get", side_effect=get, create=True), \
+                    mock.patch.object(m5.time, "sleep"):
+                return m5.repair_cover(
+                    session, email="fixture@example.invalid", password="secret", version="1.0.1",
+                    binary=binary, cover=cover, previous_cover=previous,
+                    listing_title="Meshtastic ADV", listing_description="fixture",
+                )
+
+    @unittest.skipUnless(Image is not None, "Cover verification requires Pillow")
+    def test_cover_repair_sends_only_the_new_image_to_the_public_version(self):
+        session = FakeSession([{"version": "1.0.1", "file": "ready.bin", "published": True}])
+
+        def update(url, *, data, files, allow_redirects, timeout):
+            self.assertEqual(url, f"{m5.API}/api/admin/firmware/{m5.FID}/version/ready.bin")
+            self.assertFalse(allow_redirects)
+            self.assertEqual(data["version"], "1.0.1")
+            self.assertEqual(set(files), {"cover"})
+            self.assertEqual(files["cover"].read(), png((9, 8, 7)))
+            session.updates += 1
+            session.firmware["cover"] = session.public_firmware["cover"] = "new.png"
+            return Response({"status": 1})
+
+        session.put = update
+        self.assertEqual(self.run_cover_repair(session), "ready.bin")
+        self.assertEqual((session.updates, session.uploads, session.publishes), (1, 0, 0))
+
+    @unittest.skipUnless(Image is not None, "Cover verification requires Pillow")
+    def test_cover_repair_refuses_unrelated_cover_or_binary_before_login(self):
+        for changed in ({"binary_bytes": b"other"}, {"old_pixels": (1, 2, 3)}):
+            with self.subTest(changed=changed):
+                session = FakeSession([{"version": "1.0.1", "file": "ready.bin", "published": True}])
+                session.post = mock.Mock(side_effect=AssertionError("unexpected login"))
+                with self.assertRaisesRegex(RuntimeError, "did not converge"):
+                    self.run_cover_repair(session, **changed)
+                self.assertEqual(session.updates, 0)
+
+    @unittest.skipUnless(Image is not None, "Cover verification requires Pillow")
+    def test_cover_repair_rejects_newer_admin_version_before_writing(self):
+        session = FakeSession([{"version": "1.0.1", "file": "ready.bin", "published": True}])
+        session.firmware["versions"].append({"version": "1.0.2", "file": "new.bin", "published": True})
+        with self.assertRaisesRegex(RuntimeError, "not the latest"):
+            self.run_cover_repair(session)
+        self.assertEqual(session.updates, 0)
+
+    @unittest.skipUnless(Image is not None, "Cover verification requires Pillow")
+    def test_cover_repair_detects_a_changed_firmware_id_after_edit(self):
+        session = FakeSession([{"version": "1.0.1", "file": "ready.bin", "published": True}])
+        with self.assertRaisesRegex(RuntimeError, "file changed during cover repair"):
+            self.run_cover_repair(session)
+        self.assertEqual(session.publishes, 0)
+
     def test_existing_latest_only_is_credential_free_and_read_only(self):
         session = FakeSession([{"version": "1.0.1", "file": "ready.bin", "published": True}])
         with tempfile.TemporaryDirectory() as directory:

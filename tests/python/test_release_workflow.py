@@ -41,6 +41,53 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for flag in ("required", "validated", "ownership_preserved", "release_acknowledged"):
             self.assertIn(f".zoo_hil.{flag} == true", FINISH_WORKFLOW)
 
+    def test_recovery_downloads_all_three_reports_from_the_failed_run(self):
+        for workflow in (REPAIR_WORKFLOW, FINISH_WORKFLOW):
+            for artifact in ("host-verification", "firmware-verification", "release-hil-evidence"):
+                step = workflow.split(f"name: {artifact}\n", 1)[1].split("\n      - ", 1)[0]
+                self.assertIn("run-id: ${{ inputs.source_run_id }}", step)
+                self.assertIn("repository: ${{ github.repository }}", step)
+            self.assertIn("jq -se -f scripts/check-release-reports.jq", workflow)
+            self.assertIn(".release_factory_sha256", workflow)
+
+    def test_recovery_checks_each_job_including_legacy_full_hil(self):
+        def report(*names):
+            return {
+                "suite": "meshtastic-adv-verification", "planned": len(names), "status": "passed",
+                "results": [{"name": n, "status": "passed", "returncode": 0} for n in names],
+            }
+
+        def check(*reports, accepted):
+            result = subprocess.run(
+                ["jq", "-se", "-f", str(ROOT / "scripts/check-release-reports.jq")],
+                input="\n".join(map(json.dumps, reports)), text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0 if accepted else 1, result.stderr)
+
+        host = report("syntax/python", "syntax/shell", "host/unit", "host/sanitizers")
+        firmware = report("firmware/build-hil", "firmware/build-release",
+                          "firmware/size-release", "firmware/size-hil")
+        usb = report("hardware/usb-cardputer")
+        full = report(*(r["name"] for job in (host, firmware, usb) for r in job["results"]))
+        check(host, firmware, usb, accepted=True)
+        check(host, firmware, full, accepted=True)
+        check(host, usb, accepted=False)
+        check(host, firmware, report(), accepted=False)
+        check(firmware, host, usb, accepted=False)
+        check(host, firmware, dict(usb, planned=2), accepted=False)
+        check(host, firmware, dict(usb, status="failed"), accepted=False)
+        check(host, report("firmware/build-hil", "firmware/build-hil",
+                           "firmware/size-release", "firmware/size-hil"), usb, accepted=False)
+        host["results"][0]["returncode"] = 1
+        check(host, firmware, full, accepted=False)
+
+    def test_cover_repair_is_explicit_and_uses_the_previous_tagged_cover(self):
+        self.assertIn("cover_only:", REPAIR_WORKFLOW)
+        self.assertIn('if [ "$COVER_ONLY" = true ]; then', REPAIR_WORKFLOW)
+        self.assertIn("--repair-cover-from /tmp/tag-source/docs/img/m5burner-cover.png", REPAIR_WORKFLOW)
+        self.assertNotIn("--repair-cover-from", FINISH_WORKFLOW)
+        self.assertNotIn("--repair-cover-from", WORKFLOW)
+
     def test_finish_evidence_rejects_incomplete_recovery_wifi_or_writes(self):
         expression = re.search(
             r"jq -e '(\s*\.failures == 0.*?)'\s+finish-hil/usb/summary.json",
@@ -546,10 +593,6 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('.release_image_sha256', FINISH_WORKFLOW)
         self.assertIn('f[0x10000:0x10000+len(a)] != a', FINISH_WORKFLOW)
         self.assertIn('.summary.tests == (.cases | length)', FINISH_WORKFLOW)
-        self.assertIn(
-            '([.results[].name] | unique | length) == (.results | length)',
-            FINISH_WORKFLOW,
-        )
         self.assertIn('PYTHONPATH=/tmp/tag-source/scripts python -c', FINISH_WORKFLOW)
         self.assertIn('print(len(hil.EXPECTED_DEMO_FRAMES))', FINISH_WORKFLOW)
         self.assertIn('.data.frames == $expected_frames and .data.unique == $expected_frames', FINISH_WORKFLOW)

@@ -690,6 +690,17 @@ class HilRunnerTests(unittest.TestCase):
         self.assertIn("nordic", hil.EXPECTED_DEMO_FRAMES)
         self.assertEqual(len(hil.EXPECTED_DEMO_FRAMES), 53)
 
+    def test_full_chat_list_cannot_overwrite_header_or_key_hints(self):
+        pixels = bytearray(240 * 135)
+        pixels[13 * 240:14 * 240] = bytes([0x24]) * 240
+        pixels[123 * 240:124 * 240] = bytes([0x29]) * 240
+        hil.check_chat_separators(pixels)
+        for y in (13, 123):
+            damaged = pixels.copy()
+            damaged[y * 240 + 31] = 0xFF
+            with self.assertRaisesRegex(hil.HilError, f"y={y}"):
+                hil.check_chat_separators(damaged)
+
     def test_long_selection_keeps_the_timestamp_and_all_four_rows(self):
         pixels = bytearray(240 * 135)
         for y in range(22, 86):

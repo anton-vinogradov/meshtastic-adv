@@ -2049,11 +2049,18 @@ class HilSession:
             check_ble_cursor(name, (directory / f"{name}.rgb332").read_bytes())
         for name in ("settings", "a12", "ru1"):
             check_direction_keys(name, (directory / f"{name}.rgb332").read_bytes())
+        check_chat_separators((directory / "full.rgb332").read_bytes())
         check_long_selection((directory / "longpick.rgb332").read_bytes())
         stress = next(frame for frame in frames if frame["name"] == "stress")
         if int(stress["colors"]) < 4:
             raise HilError(f"stress frame lost rendered content: {stress}")
         return frames
+
+
+def check_chat_separators(pixels: bytes) -> None:
+    for y, color in ((13, 0x24), (123, 0x29)):
+        if pixels[y * 240:(y + 1) * 240] != bytes([color]) * 240:
+            raise HilError(f"full: chat row overlaps the separator at y={y}")
 
 
 def check_long_selection(pixels: bytes) -> None:

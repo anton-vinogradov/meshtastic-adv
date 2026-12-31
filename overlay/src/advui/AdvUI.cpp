@@ -1702,6 +1702,9 @@ void appendEllipsis(lgfx::LGFXBase *g, char *s, size_t capacity, int budget)
     const int dots = g->textWidth("...");
     while (s[0] && (strlen(s) + 4 > capacity || labelWidth(g, s) + dots > budget))
         utf8TrimLast(s);
+    size_t len = strlen(s);
+    while (len && (s[len - 1] == '.' || s[len - 1] == ' '))
+        s[--len] = 0;
     if (capacity >= 4 && budget >= dots)
         strcat(s, "...");
 }
@@ -4072,7 +4075,7 @@ void AdvUI::drawChats()
         // Leave the bottom 16 pixels for accents, descenders and emoji in the preview.
         if (!textNeedsUnicode(nm))
             g->setTextSize(1, 0.75f);
-        printLabel(g, nameX, y - 1, nm, fav ? 0xFFE0 : (c.isChan ? 0x07FF : 0xFFFF));
+        printLabel(g, nameX, y, nm, fav ? 0xFFE0 : (c.isChan ? 0x07FF : 0xFFFF));
         // preview (second line): "> " for our own last message, sender name for channel
         // messages (many senders), inline emoji, truncated
         char pv[80];
@@ -7181,6 +7184,9 @@ void AdvUI::handleKey(char ch)
     bool tab = c == 0x09;   // TAB   -> emoji picker
     bool printable = c >= 0x20 && c < 0x7f;
 
+    if (mode == MODE_REBOOT)
+        return; // The restart is already scheduled, including during a held Esc.
+
     if (mode == MODE_INPUTHELP) {
         if (esc || enter || c == AdvKeyboard::kInputHelp || c == AdvKeyboard::kLongEsc)
             mode = inputHelpReturn;
@@ -7191,7 +7197,7 @@ void AdvUI::handleKey(char ch)
         return;
     }
     if (c == AdvKeyboard::kInputHelp) {
-        if (mode != MODE_REBOOT && mode != MODE_BTPIN && mode != MODE_BLEPIN && mode != MODE_BLESCAN)
+        if (mode != MODE_BTPIN && mode != MODE_BLEPIN && mode != MODE_BLESCAN)
             openInputHelp();
         return;
     }
@@ -7199,7 +7205,12 @@ void AdvUI::handleKey(char ch)
     if (c == AdvKeyboard::kLongEsc && (mode == MODE_NETPAGE || (mode == MODE_SETNAME && nameReturn == MODE_NETPAGE))) {
         esc = true; // don't lose the pending network restart by jumping to the root menu
     } else if (c == AdvKeyboard::kLongEsc) {
-        confirmDel = false;
+        if (mode == MODE_BLESCAN)
+            bleScanStop();
+        if (mode == MODE_BLEPIN)
+            bleCancelPin();
+        confirmDel = deleteFailed = false;
+        retryId = 0;
         setSel = 0;
         setScroll = 0;
         setSection = -1;
@@ -7518,9 +7529,6 @@ void AdvUI::handleKey(char ch)
         }
         return;
     }
-
-    if (mode == MODE_REBOOT)
-        return; // rebooting shortly; ignore input
 
     if (mode == MODE_NODE && retryId) {
         if (esc || bksp) {

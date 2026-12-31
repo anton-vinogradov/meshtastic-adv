@@ -103,7 +103,7 @@ struct AdvKeyboard {
 class AdvUI {
 public:
     enum Mode { MODE_CHATS, MODE_NODES, MODE_PICKER, MODE_SETNAME, MODE_SETTINGS, MODE_COMPOSE, MODE_NODE, MODE_EMOJI,
-                MODE_INPUTHELP, MODE_REBOOT, MODE_BTPIN, MODE_BLEPIN, MODE_BLESCAN, MODE_BLELINK };
+                MODE_INPUTHELP, MODE_REBOOT, MODE_BTPIN, MODE_BLEPIN, MODE_BLESCAN, MODE_BLELINK, MODE_NETPAGE };
     int bleSel = 0, pinLen = 0, setSel = 0, setSection = -1, setScroll = 0, openedItem = -1;
     int pickTarget = 0, pickOriginal = 0, pickSel = 0;
     uint8_t displayedType = 0;
@@ -137,6 +137,7 @@ public:
     uint32_t focusedNode = 0;
     int focusedChannel = -1;
     bool deleteFailed = false, confirmDel = false;
+    uint32_t retryId = 0;
     Conv pendingDelete{};
     char nameBuf[65]{};
     uint8_t nameLen = 0;
@@ -202,12 +203,14 @@ bool bleScanHit(int i, BleScanHit *out) {
     *out = hits[i]; return true;
 }
 void bleScanStart() {}
-void bleScanStop() {}
+int scanStops = 0;
+void bleScanStop() { scanStops++; }
 void persistRadioCfg() {}
 bool bleAttemptMark() { return true; }
 bool bleDisconnect() { return true; }
 void bleConnectAsync(const char *, uint8_t) { connects++; }
-void bleCancelPin() {}
+int pinCancels = 0;
+void bleCancelPin() { pinCancels++; }
 void bleSubmitPin(uint32_t pin) { submitted = (int)pin; }
 void AdvUI::handleSettingsKey(unsigned char c) {
     bool esc = c == 27, enter = c == 13, up = c == 0xb5, down = c == 0xb6;
@@ -247,14 +250,34 @@ CPP += r"""
 void AdvUI::handleHelpKey(unsigned char c) {
     bool esc = c == 27, enter = c == 13, tab = c == 9;
     bool left = c == 0xb4, right = c == 0xb7, up = c == 0xb5, down = c == 0xb6;
-    if (mode == MODE_INPUTHELP) {
 """
-CPP += section("    if (mode == MODE_INPUTHELP) {", "    if (c == AdvKeyboard::kLongEsc &&") + "\n}\n"
+CPP += section("    bool printable = c >= 0x20 && c < 0x7f;", "    if (c == AdvKeyboard::kLang)") + "\n}\n"
 rename = SOURCE.split("    // name (long / short): applied live, no reboot", 1)[1].split(
     "    if (editTarget == 1) {\n        utf8CopyValid(owner.short_name", 1
 )[0]
 CPP += "bool AdvUI::renameCompanion() {\n" + rename + "\nreturn false;\n}\n"
 CPP += r'''
+void longEscapeRespectsTransientScreens() {
+    AdvUI ui;
+    ui.mode = AdvUI::MODE_REBOOT;
+    ui.handleHelpKey(AdvKeyboard::kLongEsc);
+    assert(ui.mode == AdvUI::MODE_REBOOT);
+    ui.mode = AdvUI::MODE_BLESCAN;
+    ui.handleHelpKey(AdvKeyboard::kLongEsc);
+    assert(ui.mode == AdvUI::MODE_SETTINGS && scanStops == 1);
+    ui.mode = AdvUI::MODE_BLEPIN;
+    ui.handleHelpKey(AdvKeyboard::kLongEsc);
+    assert(ui.mode == AdvUI::MODE_SETTINGS && pinCancels == 1);
+    ui.mode = AdvUI::MODE_NODE;
+    ui.retryId = 42;
+    ui.handleHelpKey(AdvKeyboard::kLongEsc);
+    assert(ui.mode == AdvUI::MODE_SETTINGS && !ui.retryId);
+    ui.mode = AdvUI::MODE_CHATS;
+    ui.deleteFailed = true;
+    ui.handleHelpKey(AdvKeyboard::kLongEsc);
+    assert(ui.mode == AdvUI::MODE_SETTINGS && !ui.deleteFailed);
+}
+
 void scanBindsAddressAndType() {
     AdvUI ui;
     ui.mode = AdvUI::MODE_BLESCAN;
@@ -326,6 +349,7 @@ void settingsGuardWrites() {
 }
 
 int main() {
+    longEscapeRespectsTransientScreens();
     scanBindsAddressAndType();
     pinRequiresSixDigits();
     settingsGuardWrites();

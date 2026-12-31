@@ -168,6 +168,9 @@ int main() {
         char continued[8] = u8"ÄÅÖ";
         appendEllipsis(&g, continued, sizeof(continued), 100);
         assert(!strcmp(continued, u8"ÄÅ..."));
+        char sentence[16] = "bridge. ";
+        appendEllipsis(&g, sentence, sizeof(sentence), 120);
+        assert(!strcmp(sentence, "bridge..."));
         char name[32] = u8"ÄÅÖäåö";
         fitWidth(&g, name, 27);
         assert(strcmp(name, u8"ÄÅÖ") == 0 && labelWidth(&g, name) == 27);

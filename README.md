@@ -11,7 +11,7 @@
 This unofficial client works with a Cap LoRa-1262 or [a compatible node over Bluetooth LE](#companion-mode-drive-another-node-over-ble). Both setups use the same firmware.
 
 <p align="center">
-  <img src="docs/img/demo.gif?sha256=788297130a811d3d1fd3bc6bdb2acdd835e52146473aacfbbbebb37011ae179e" width="72%" alt="Meshtastic ADV: opening an unread chat, typing with emoji, receiving an acknowledgement and reply, reacting, then sending a quoted Cyrillic reply"/>
+  <img src="docs/img/demo.gif?sha256=7ef43e013061143d445d719ebd2af241db2637c94c0412653c99bf1a5002cdfd" width="72%" alt="Meshtastic ADV: opening an unread chat, typing with emoji, receiving an acknowledgement and reply, reacting, then sending a quoted Cyrillic reply"/>
   <br/><sub>16-second demo · real firmware UI with a synthetic conversation</sub>
 </p>
 

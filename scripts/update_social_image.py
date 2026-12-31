@@ -130,7 +130,7 @@ def bind_site_code(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--html", required=True, type=Path)
+    parser.add_argument("--html", action="append", required=True, type=Path)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--url", required=True)
     parser.add_argument("--demo", type=Path)
@@ -143,7 +143,6 @@ def main() -> int:
     parser.add_argument("--readme", action="append", default=[], type=Path)
     args = parser.parse_args()
     try:
-        digest = update(args.html, args.image, args.url)
         if len({args.demo is None, args.poster is None, args.story is None}) != 1:
             raise RuntimeError("--demo, --poster, and --story must be provided together")
         site_inputs = (
@@ -157,25 +156,17 @@ def main() -> int:
                 "--site-script, --stylesheet, --installer, and --web-tools-entry "
                 "must be provided together"
             )
-        if args.demo is not None and args.poster is not None:
-            bind_inline_demo(
-                args.html,
-                args.demo,
-                args.poster,
-                story_duration_ms(args.story),
-            )
-            for readme in args.readme:
-                bind_readme_demo(readme, args.demo)
-        elif args.readme:
+        if args.readme and args.demo is None:
             raise RuntimeError("--readme requires --demo, --poster, and --story")
-        if all(item is not None for item in site_inputs):
-            bind_site_code(
-                args.html,
-                args.site_script,
-                args.stylesheet,
-                args.installer,
-                args.web_tools_entry,
-            )
+        duration = story_duration_ms(args.story) if args.story else None
+        for html in args.html:
+            digest = update(html, args.image, args.url)
+            if args.demo is not None:
+                bind_inline_demo(html, args.demo, args.poster, duration)
+            if args.site_script is not None:
+                bind_site_code(html, *site_inputs)
+        for readme in args.readme:
+            bind_readme_demo(readme, args.demo)
     except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as error:
         sys.exit(str(error))
     print(digest)

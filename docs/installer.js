@@ -11,7 +11,7 @@
       versions.forEach((version, index) => {
         const option = document.createElement("option");
         option.value = version;
-        option.textContent = index === 0 ? `${version} · latest` : version;
+        option.textContent = index === 0 ? `${version} · ${select.dataset.latest}` : version;
         select.appendChild(option);
       });
     })

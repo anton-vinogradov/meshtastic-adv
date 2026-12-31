@@ -282,6 +282,7 @@ jobs:
           cp /tmp/m5burner-cover.png docs/img/m5burner-cover.png
           python scripts/update_social_image.py \
             --html docs/index.html \
+            --html docs/ru.html \
             --image docs/img/hero.png \
             --url https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png \
             --demo docs/img/demo.gif \
@@ -307,7 +308,7 @@ jobs:
           cp docs/index.html /tmp/site-index.html
 
           git add README.md README.ru.md docs/firmware.factory.bin docs/unifont.bin docs/manifest.json \
-            docs/index.html docs/versions docs/img/hero.gif docs/img/demo.gif \
+            docs/index.html docs/ru.html docs/versions docs/img/hero.gif docs/img/demo.gif \
             docs/img/hero.png docs/img/demo-manifest.json docs/img/m5burner-cover.png
           if git diff --cached --quiet; then
             echo "installer already contains $FINISH_TAG"
@@ -332,6 +333,7 @@ jobs:
               --manifest /tmp/site-manifest.json \
               --index /tmp/site-index.html \
               --versions-index docs/versions/index.json \
+              --ru-index docs/ru.html \
               --firmware "meshtastic-adv-${FINISH_TAG}.factory.bin" \
               --font unifont.bin \
               --hero finish-hil/media/hero.gif \
@@ -364,6 +366,7 @@ jobs:
             --manifest /tmp/site-manifest.json \
             --index /tmp/site-index.html \
             --versions-index docs/versions/index.json \
+            --ru-index docs/ru.html \
             --firmware "meshtastic-adv-${FINISH_TAG}.factory.bin" \
             --font unifont.bin \
             --hero finish-hil/media/hero.gif \
@@ -417,6 +420,7 @@ jobs:
             --manifest /tmp/site-manifest.json \
             --index /tmp/site-index.html \
             --versions-index docs/versions/index.json \
+            --ru-index docs/ru.html \
             --firmware "meshtastic-adv-${FINISH_TAG}.factory.bin" \
             --font unifont.bin \
             --hero finish-hil/media/hero.gif \

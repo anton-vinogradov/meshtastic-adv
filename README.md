@@ -17,6 +17,8 @@ This unofficial client works with a Cap LoRa-1262 or [a compatible node over Blu
 
 > **[▶ Install in your browser](https://anton-vinogradov.github.io/meshtastic-adv/)** with desktop Chrome or Edge.
 >
+> [Try a chat without a device](https://anton-vinogradov.github.io/meshtastic-adv/#practice)
+>
 > [Send your first direct message](#first-direct-message) · [Tell us what worked or where you got stuck](https://github.com/anton-vinogradov/meshtastic-adv/discussions/24)
 
 ## Why

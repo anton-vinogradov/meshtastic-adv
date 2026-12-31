@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,35 @@ SPEC.loader.exec_module(check_docs)
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_both_languages_link_to_their_canonical_pages(self):
+        base = "https://anton-vinogradov.github.io/meshtastic-adv/"
+        for filename, lang, url in (("index.html", "en", base), ("ru.html", "ru", base + "ru.html")):
+            with self.subTest(page=filename):
+                html = (ROOT / "docs" / filename).read_text()
+                self.assertIn(f'<html lang="{lang}">', html)
+                self.assertIn(f'<link rel="canonical" href="{url}"', html)
+                for code, href in (("en", base), ("ru", base + "ru.html"), ("x-default", base)):
+                    self.assertIn(f'rel="alternate" hreflang="{code}" href="{href}"', html)
+
+    def test_russian_installer_uses_the_same_release_files_and_security_policy(self):
+        english = (ROOT / "docs/index.html").read_text()
+        russian = (ROOT / "docs/ru.html").read_text()
+        bindings = r'[^" ]+\?sha256=[a-f0-9]{64}|data-duration-ms="\d+"|<meta http-equiv="[^>]+>'
+        self.assertEqual(sorted(re.findall(bindings, english)), sorted(re.findall(bindings, russian)))
+        self.assertIn('<esp-web-install-button manifest="./manifest.json">', russian)
+        safety, button, _ = russian.partition("<esp-web-install-button")
+        self.assertTrue(button)
+        for warning in ("антенн", "конфигурац", "M5Launcher"):
+            self.assertIn(warning, safety.partition('id="install-safety"')[2])
+
+    def test_broken_links_in_translated_pages_are_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs").mkdir()
+            (root / "docs/ru.html").write_text('<a href="#missing">Проверить</a>')
+            with self.assertRaisesRegex(ValueError, "ru.html: missing anchor #missing"):
+                check_docs.validate(root)
+
     def test_repository_documentation_links_are_valid(self):
         result = check_docs.validate(ROOT)
         self.assertGreaterEqual(result["documents"], 9)
@@ -58,7 +88,8 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn('id="demo-toggle"', site)
         self.assertIn(".demo-toggle[hidden] { display: none; }", css)
         self.assertIn("aspect-ratio: 16 / 9", css)
-        self.assertIn('toggle.textContent = playing ? "Stop 16-second demo"', script)
+        self.assertIn('data-stop="Stop 16-second demo"', site)
+        self.assertIn("toggle.dataset.stop", script)
         self.assertIn('matchMedia("(prefers-reduced-motion: reduce)")', script)
         self.assertIn("connection?.saveData", script)
         self.assertIn("window.setTimeout(stop, duration)", script)
@@ -80,7 +111,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertRegex(content, r"</p>\n\n> \*\*\[▶ ")
 
     def test_install_guides_warn_about_stale_online_catalog_version(self):
-        for relative in ("README.md", "README.ru.md", "docs/index.html"):
+        for relative in ("README.md", "README.ru.md", "docs/index.html", "docs/ru.html"):
             content = (ROOT / relative).read_text()
             self.assertIn("0.4.36", content, relative)
             self.assertIn("https://github.com/anton-vinogradov/meshtastic-adv/releases/latest", content, relative)
@@ -103,6 +134,7 @@ class DocumentationTests(unittest.TestCase):
             ("README.md", "](#first-direct-message)"),
             ("README.ru.md", "](#первое-личное-сообщение)"),
             ("docs/index.html", 'href="#first-chat"'),
+            ("docs/ru.html", 'href="#first-chat"'),
         ):
             with self.subTest(name=name):
                 before_feedback = (ROOT / name).read_text().partition("/discussions/24")[0]

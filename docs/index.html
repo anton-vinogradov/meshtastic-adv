@@ -10,11 +10,15 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests" />
   <link rel="canonical" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
+  <link rel="alternate" hreflang="en" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
+  <link rel="alternate" hreflang="ru" href="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
+  <link rel="alternate" hreflang="x-default" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
   <link rel="icon" href="./img/m5burner-cover.png" type="image/png" />
-  <link rel="stylesheet" href="./site.css?sha256=cf7e2e69e6e7843a0017723812fc5ebb62819f0dc839bce8ec83bcd9c4aa41bc" />
+  <link rel="stylesheet" href="./site.css?sha256=866b4a0050fc93cb581214440a92b2d6884cbe5dcdd051661b87f1524778debf" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Meshtastic ADV" />
   <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ru_RU" />
   <meta property="og:title" content="Meshtastic ADV · keyboard-first mesh messenger" />
   <meta property="og:description" content="Real QWERTY mesh messaging on the M5Stack Cardputer ADV — no phone required." />
   <meta property="og:url" content="https://anton-vinogradov.github.io/meshtastic-adv/" />
@@ -29,8 +33,8 @@
   <meta name="twitter:image" content="https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" />
   <meta name="twitter:image:alt" content="Meshtastic ADV running a real chat UI on the M5Stack Cardputer ADV" />
   <script type="module" src="./vendor/esp-web-tools/install-button.js?sha256=46128e030adf46ce3876ac28ca2103ee842cc50526e49409e8430e3b4c795f79"></script>
-  <script defer src="./installer.js?sha256=61051ed121779e21121679f636ed37c224e3d58c6d9fa58360562b611f065d09"></script>
-  <script defer src="./site.js?sha256=61788b8379c224c07a94e40b3c4bdab5e288ea113cd97505a51adb66b1b182a4"></script>
+  <script defer src="./installer.js?sha256=a2d0cf047f93ef96a2d5104d063007d3b803f70fa9b1f0a9205982472e81241d"></script>
+  <script defer src="./site.js?sha256=c60c6aa6c2405578fc554ce2bb50fcb4c160f834d41b6104a1cd8803421bcaaf"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -45,29 +49,30 @@
       <a href="#faq">Help</a>
       <a href="https://github.com/anton-vinogradov/meshtastic-adv">GitHub</a>
     </nav>
+    <a class="language" lang="ru" hreflang="ru" href="./ru.html">Русский</a>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow">Unofficial client for M5Stack Cardputer ADV</p>
-        <h1 id="hero-title">Message the mesh.<br><span>No phone required.</span></h1>
-        <p class="lede">Read messages and reply from the Cardputer ADV keyboard. Use a Cap LoRa-1262 or pair with a compatible <a href="https://meshtastic.org/">Meshtastic®</a> node over Bluetooth LE.</p>
+        <h1 id="hero-title">Mesh chat.<br><span>No phone.</span></h1>
+        <p class="lede">Send <a href="https://meshtastic.org/">Meshtastic®</a> messages from the Cardputer ADV keyboard. Use a <a href="#cap">Cap LoRa-1262</a> or connect to a compatible <a href="#companion">Bluetooth LE node</a>.</p>
         <ul class="value-list" aria-label="Key benefits">
-          <li>Real chat UI with DMs, channels and persisted history</li>
-          <li>Cyrillic, Unicode, emoji, reactions and replies</li>
-          <li>Open source · no account or cloud required</li>
+          <li>DMs, channels and chat history</li>
+          <li>Cyrillic input, emoji and reactions</li>
+          <li>Open source · no account required</li>
         </ul>
         <div class="hero-actions">
-          <a class="button primary" href="#install">Install stable firmware</a>
-          <a class="button secondary" href="#how">See how it works</a>
+          <a class="button primary" href="#install">Install firmware</a>
+          <a class="button secondary" href="#practice">Try a chat</a>
         </div>
       </div>
 
       <figure class="hero-media">
         <img id="hero-demo" src="./img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" data-animation="./img/demo.gif?sha256=788297130a811d3d1fd3bc6bdb2acdd835e52146473aacfbbbebb37011ae179e" data-poster="./img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" data-duration-ms="16160" width="960" height="540" decoding="async" fetchpriority="high" alt="Meshtastic ADV: opening an unread chat, typing with emoji, receiving an acknowledgement and reply, reacting, then sending a quoted Cyrillic reply" />
-        <figcaption>16-second real-firmware UI demo using a synthetic conversation; stopped view uses a device render © <a href="https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3">M5Stack</a>.</figcaption>
-        <button class="demo-toggle" id="demo-toggle" type="button" aria-controls="hero-demo" hidden>Play 16-second demo</button>
+        <figcaption>16 seconds of real firmware with a sample chat. Device image © <a href="https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3">M5Stack</a>.</figcaption>
+        <button class="demo-toggle" id="demo-toggle" type="button" aria-controls="hero-demo" data-stop="Stop 16-second demo" hidden>Play 16-second demo</button>
       </figure>
     </section>
 
@@ -84,6 +89,7 @@
         <p><strong><span aria-hidden="true">!</span> Using M5Launcher?</strong> This browser installer replaces it. Stop here if you want to keep it.</p>
       </div>
 
+      <noscript class="requirements">Enable JavaScript for the browser installer or <a href="#other">download the firmware</a>.</noscript>
       <esp-web-install-button manifest="./manifest.json">
         <button slot="activate" aria-describedby="install-safety install-requirements">CONNECT &amp; INSTALL</button>
         <span slot="unsupported" class="unsupported">Web Serial is not available here. Open this page in desktop <b>Chrome</b> or <b>Edge</b>, or use the alternative install paths below.</span>
@@ -92,24 +98,12 @@
 
       <div class="version-row">
         <label for="ver">Firmware version</label>
-        <select id="ver"><option value="">latest stable</option></select>
+        <select id="ver" data-latest="latest"><option value="">latest stable</option></select>
       </div>
       <p class="requirements" id="install-requirements">Connect directly to the computer without a hub. If the port does not appear, hold <kbd>G0</kbd> / <kbd>BOOT</kbd> while connecting, then release.</p>
       <p class="requirements" id="install-feedback-checkin">Installed it? <a href="#how">Choose your radio</a>, then <a href="#first-chat">send your first direct message</a>. <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions/24">Tell us how it went</a> or where you got stuck.</p>
 
-      <details class="ru-help" lang="ru">
-        <summary>Инструкция и предупреждения по-русски</summary>
-        <div>
-          <p>Если используете Cap LoRa-1262, <strong>подключите антенну до включения питания</strong>. Сохраните конфигурацию через официальное приложение Meshtastic. Полная очистка удалит настройки и историю чатов.</p>
-          <p><strong>Установщик заменит M5Launcher.</strong> Если хотите сохранить лаунчер, остановитесь на этом шаге.</p>
-          <ol>
-            <li>Откройте страницу в десктопном Chrome или Edge.</li>
-            <li>Подключите Cardputer ADV кабелем USB-C с передачей данных и нажмите <b>Connect &amp; Install</b>.</li>
-            <li>После установки удерживайте <kbd>ESC</kbd>, чтобы открыть <b>Settings</b>. Если у вас Cap, задайте <b>Region</b> и <b>UTC</b>. Для отдельной ноды отключите от неё телефон и выберите <b>Radio → Companion via BLE</b>.</li>
-          </ol>
-          <p><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#установка">Установка</a> · <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#первое-личное-сообщение">Первое личное сообщение</a></p>
-        </div>
-      </details>
+      <a class="requirements" lang="ru" hreflang="ru" href="./ru.html#install">Установка и предупреждения по-русски →</a>
     </section>
 
     <section class="section" id="how" aria-labelledby="how-title">
@@ -119,18 +113,65 @@
         <p>Both setups use the same firmware. After installation, hold <kbd>ESC</kbd> to open Settings.</p>
       </div>
       <div class="mode-grid">
-        <article class="mode-card">
+        <article class="mode-card" id="cap">
           <span class="mode-number" aria-hidden="true">01</span>
           <h3>Standalone Mesh Kit</h3>
-          <p>Attach the antenna to the Cap LoRa-1262 before powering on. Set your region and UTC offset on the Cardputer.</p>
-          <p class="mode-tag">Radio → Onboard (Cap LoRa)</p>
+          <p>Attach the antenna to the Cap LoRa-1262 before powering on. The Cardputer and Cap work together as one node.</p>
+          <p class="mode-tag">Settings → Radio → Onboard (Cap LoRa)</p>
+          <p>In Settings, choose the correct <b>Region</b> for your location and set your <b>UTC</b> offset.</p>
+          <a href="#first-chat">Open your first chat →</a>
         </article>
-        <article class="mode-card">
+        <article class="mode-card" id="companion">
           <span class="mode-number" aria-hidden="true">02</span>
           <h3>BLE Companion</h3>
-          <p>No cap needed. Check the node’s antenna before power-up. Disconnect the phone app, select the node on the Cardputer and enter the node’s six-digit PIN if prompted.</p>
-          <p class="mode-tag">Radio → Companion via BLE</p>
+          <p>Keep the firmware on your Bluetooth LE node. No Cap needed. Connect the node’s antenna before power-up and keep the phone app disconnected.</p>
+          <p class="mode-tag">Settings → Radio → Companion via BLE</p>
+          <p>After the restart, select your node in <b>Find node</b> and press <kbd>Enter</kbd>. If asked, enter the node’s six-digit PIN and press <kbd>Enter</kbd>. <b>Chats</b> opens after sync.</p>
+          <details>
+            <summary>Missing node or lost connection?</summary>
+            <p>Press <kbd>R</kbd> in Find node to scan again. The Cardputer tries to reconnect automatically. In Radio status, <kbd>R</kbd> retries and <kbd>F</kbd> forgets the saved node and starts a new scan.</p>
+            <p>While connected, Settings controls the linked node. Changes to Region, Preset or Frequency restart it.</p>
+          </details>
         </article>
+      </div>
+    </section>
+
+    <section class="section" id="practice" aria-labelledby="practice-title">
+      <div>
+        <p class="eyebrow">Interactive demo</p>
+        <h2 id="practice-title">Try a private chat</h2>
+        <p>Reply to TrailOps. Pick the node, type a short message and see what the check mark means.</p>
+        <p>This exercise runs in your browser. It needs no device and sends nothing to the mesh.</p>
+        <a href="#install">Install on Cardputer ADV →</a>
+      </div>
+      <noscript>Enable JavaScript to try it or <a href="#first-chat">read the steps</a>.</noscript>
+      <div class="practice-screen" hidden>
+        <div class="practice-bar"><b>Chats</b><span>DEMO</span></div>
+        <div id="recipients">
+          <p>Choose a recipient with a tap or <kbd>↑</kbd> <kbd>↓</kbd> and <kbd>Enter</kbd>.</p>
+          <button type="button" id="channel">#Trail</button>
+          <button type="button" id="contact">TrailOps <span>1</span></button>
+          <p id="channel-hint" role="status" hidden><b>#</b> marks a shared channel. Choose TrailOps for a direct message.</p>
+        </div>
+        <div id="conversation" hidden>
+          <b>TrailOps</b>
+          <p class="incoming" id="question">Are you at the bridge?</p>
+          <div id="composer">
+            <label for="draft">Reply to TrailOps</label>
+            <input id="draft" aria-describedby="question" type="text" maxlength="64" enterkeyhint="send" autocomplete="off" spellcheck="false" placeholder="Almost there!" />
+            <button type="button" id="send" disabled>Send in demo ↵</button>
+          </div>
+          <div id="outgoing" hidden>
+            <p class="outgoing"><span id="sent" dir="auto"></span> <b id="mark" aria-hidden="true"></b></p>
+            <p id="pending" tabindex="-1">The yellow dot means the message is waiting for confirmation.</p>
+            <button type="button" id="deliver">Simulate delivery →</button>
+            <div id="received" tabindex="-1" hidden>
+              <p class="incoming">Copy. See you there!</p>
+              <p>A green ✓ confirms delivery to the node. It does not tell you whether the person read your message.</p>
+            </div>
+          </div>
+          <button type="button" id="restart">↶ Start over</button>
+        </div>
       </div>
     </section>
 
@@ -147,8 +188,8 @@
       </div>
       <div class="feature-grid">
         <article><h3>Message naturally</h3><p>DMs and channels, delivery checks, replies, reactions, favourites and inline emoji.</p></article>
-        <article><h3>Write in your language</h3><p>Toggle Cyrillic input from the keyboard and render Unicode messages from the wider mesh.</p></article>
-        <article><h3>Keep the history</h3><p>Conversations survive reboots; older messages page back from a flash archive.</p></article>
+        <article><h3>Write in your language</h3><p>Press <kbd>Fn+L</kbd> for Cyrillic input and <kbd>Fn+H</kbd> for the key map. The included font covers many scripts. Some characters may be missing.</p></article>
+        <article><h3>Keep the history</h3><p>Chats survive restarts. Scroll up to load older messages from flash storage.</p></article>
         <article><h3>Read the mesh</h3><p>Find nodes by name and see signal, hop count, role and last-heard age in fixed columns.</p></article>
         <article><h3>Configure on-device</h3><p>Region, channels, radio, WiFi, MQTT, time and companion mode — no phone setup required.</p></article>
         <article><h3>Connect a phone</h3><p>In Onboard mode, you can pair the official Meshtastic app with the Cardputer when Bluetooth is enabled and free.</p></article>
@@ -159,17 +200,17 @@
     <section class="trust" aria-labelledby="trust-title">
       <div>
         <p class="eyebrow">Release confidence</p>
-        <h2 id="trust-title">The download is tested on the real device</h2>
+        <h2 id="trust-title">We test on a Cardputer</h2>
       </div>
-      <p>Every stable tag must pass host tests, sanitizers, both firmware builds and memory budgets before a radio-silent hardware gate flashes a trusted Cardputer, replays synthetic production-format traffic through the real decoder, verifies the UI and storage, reboots, and restores and verifies the exact production application bytes.</p>
+      <p>For each stable release, we run tests and sanitizers, build both firmware images and check memory use. On a Cardputer, we replay sample messages without transmitting, check the screens and storage, and reboot. We then restore the release application and compare it byte for byte with the build.</p>
       <div class="text-links">
-        <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/hil/README.md#coverage-matrix">Honest HIL coverage →</a>
+        <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/hil/README.md#coverage-matrix">What we test on hardware →</a>
         <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/CHANGELOG.md">Changelog →</a>
         <a href="https://github.com/anton-vinogradov/meshtastic-adv/releases/latest">Latest release →</a>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="other-title">
+    <section class="section" id="other" aria-labelledby="other-title">
       <div class="section-heading">
         <p class="eyebrow">Other install paths</p>
         <h2 id="other-title">Browser optional</h2>
@@ -203,7 +244,7 @@
       </details>
       <details>
         <summary>I do not have a LoRa cap</summary>
-        <p>Use <a href="#how">BLE Companion</a> with a compatible node. If the node is missing from the list, disconnect the phone app and press <kbd>R</kbd> to scan again.</p>
+        <p>Use <a href="#companion">BLE Companion</a> with a compatible node. If the node is missing from the list, disconnect the phone app and press <kbd>R</kbd> to scan again.</p>
       </details>
       <details>
         <summary>What should I do on first boot?</summary>

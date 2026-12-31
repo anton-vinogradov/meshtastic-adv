@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meshtastic ADV для Cardputer ADV — установка и первый чат</title>
+  <meta name="description" content="Переписывайтесь в сети Meshtastic с клавиатуры M5Stack Cardputer ADV. Попробуйте чат в браузере и настройте Cap LoRa-1262 или подключите ноду по Bluetooth LE." />
+  <meta name="theme-color" content="#05060a" />
+  <meta name="robots" content="index,follow" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests" />
+  <link rel="canonical" href="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
+  <link rel="alternate" hreflang="en" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
+  <link rel="alternate" hreflang="ru" href="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
+  <link rel="alternate" hreflang="x-default" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
+  <link rel="icon" href="./img/m5burner-cover.png" type="image/png" />
+  <link rel="stylesheet" href="./site.css?sha256=866b4a0050fc93cb581214440a92b2d6884cbe5dcdd051661b87f1524778debf" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Meshtastic ADV" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="Meshtastic ADV · мессенджер для Cardputer ADV" />
+  <meta property="og:description" content="Пишите в сеть Meshtastic с клавиатуры M5Stack Cardputer ADV без телефона." />
+  <meta property="og:url" content="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
+  <meta property="og:image" content="https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="900" />
+  <meta property="og:image:height" content="600" />
+  <meta property="og:image:alt" content="Чат в Meshtastic ADV на экране M5Stack Cardputer ADV" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Meshtastic ADV · мессенджер для Cardputer ADV" />
+  <meta name="twitter:description" content="Пишите в сеть Meshtastic с клавиатуры M5Stack Cardputer ADV без телефона." />
+  <meta name="twitter:image" content="https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" />
+  <meta name="twitter:image:alt" content="Чат в Meshtastic ADV на экране M5Stack Cardputer ADV" />
+  <script type="module" src="./vendor/esp-web-tools/install-button.js?sha256=46128e030adf46ce3876ac28ca2103ee842cc50526e49409e8430e3b4c795f79"></script>
+  <script defer src="./installer.js?sha256=a2d0cf047f93ef96a2d5104d063007d3b803f70fa9b1f0a9205982472e81241d"></script>
+  <script defer src="./site.js?sha256=c60c6aa6c2405578fc554ce2bb50fcb4c160f834d41b6104a1cd8803421bcaaf"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+
+  <header class="site-header">
+    <a class="wordmark" href="#top" aria-label="Meshtastic ADV, в начало">
+      <span>Meshtastic</span><strong>ADV</strong>
+    </a>
+    <nav aria-label="Навигация">
+      <a href="#how">Подключение</a>
+      <a href="#install">Установка</a>
+      <a href="#faq">Помощь</a>
+      <a href="https://github.com/anton-vinogradov/meshtastic-adv">GitHub</a>
+    </nav>
+    <a class="language" lang="en" hreflang="en" href="./">English</a>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Неофициальный клиент для Cardputer ADV</p>
+        <h1 id="hero-title">Чат в mesh<br><span>без телефона</span></h1>
+        <p class="lede">Пишите в сеть <a href="https://meshtastic.org/">Meshtastic®</a> с клавиатуры Cardputer ADV. Подключите <a href="#cap">Cap LoRa-1262</a> или совместимую <a href="#companion">ноду по Bluetooth LE</a>.</p>
+        <ul class="value-list" aria-label="Возможности">
+          <li>Личные сообщения, каналы и история чатов</li>
+          <li>Кириллица, эмодзи, реакции и ответы</li>
+          <li>Открытый код, без регистрации и облака</li>
+        </ul>
+        <div class="hero-actions">
+          <a class="button primary" href="#install">Установить</a>
+          <a class="button secondary" href="#practice">Попробовать чат</a>
+        </div>
+      </div>
+
+      <figure class="hero-media">
+        <img id="hero-demo" src="./img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" data-animation="./img/demo.gif?sha256=788297130a811d3d1fd3bc6bdb2acdd835e52146473aacfbbbebb37011ae179e" data-poster="./img/hero.png?sha256=91ae5ea992f63d8da03655f4d23fe2aaaacf649af94ae58a94708e87a2877f37" data-duration-ms="16160" width="960" height="540" decoding="async" fetchpriority="high" alt="В чате Meshtastic ADV набирают сообщение с эмодзи, получают подтверждение доставки и ответ, ставят реакцию и отвечают по-русски с цитатой" />
+        <figcaption>16 секунд работы прошивки. Диалог вымышленный. Изображение устройства © <a href="https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3">M5Stack</a>.</figcaption>
+        <button class="demo-toggle" id="demo-toggle" type="button" aria-controls="hero-demo" data-stop="Остановить демо" hidden>Смотреть демо · 16 секунд</button>
+      </figure>
+    </section>
+
+    <section class="install-card" id="install" aria-labelledby="install-title">
+      <div class="install-intro">
+        <p class="eyebrow">Установка из браузера</p>
+        <h2 id="install-title">Установите стабильную версию</h2>
+        <p>Только для Cardputer ADV. Откройте страницу в Chrome или Edge на компьютере. Используйте кабель USB-C с передачей данных. Установщик запишет прошивку и шрифт. Диалог прошивки откроется на английском.</p>
+      </div>
+
+      <div class="safety" id="install-safety" role="note" aria-label="Перед установкой">
+        <p><strong><span aria-hidden="true">!</span> Подключите антенну к Cap LoRa-1262 до включения питания.</strong> Без антенны можно повредить усилитель передатчика.</p>
+        <p><strong><span aria-hidden="true">!</span> Сохраните конфигурацию Meshtastic.</strong> Экспортируйте её через официальное приложение. Полная очистка удалит настройки и историю сообщений.</p>
+        <p><strong><span aria-hidden="true">!</span> Установщик заменит M5Launcher.</strong> Если хотите сохранить лаунчер, остановитесь на этом шаге.</p>
+      </div>
+
+      <noscript class="requirements">Для установки из браузера включите JavaScript или <a href="#other">скачайте прошивку</a>.</noscript>
+      <esp-web-install-button manifest="./manifest.json">
+        <button slot="activate" aria-describedby="install-safety install-requirements">Подключить и установить</button>
+        <span slot="unsupported" class="unsupported">Здесь недоступен Web Serial. Откройте страницу в <b>Chrome</b> или <b>Edge</b> на компьютере или выберите другой способ установки ниже.</span>
+        <span slot="not-allowed" class="blocked">Доступ к порту заблокирован. Разрешите его в браузере и повторите попытку.</span>
+      </esp-web-install-button>
+
+      <div class="version-row">
+        <label for="ver">Версия прошивки</label>
+        <select id="ver" data-latest="последняя"><option value="">последняя стабильная</option></select>
+      </div>
+      <p class="requirements" id="install-requirements">Подключите устройство прямо к компьютеру без USB-хаба. Если порт не появился, зажмите <kbd>G0</kbd> / <kbd>BOOT</kbd>, подключите кабель и отпустите кнопку.</p>
+      <p class="requirements" id="install-feedback-checkin">После установки <a href="#how">выберите способ подключения</a> и <a href="#first-chat">отправьте первое личное сообщение</a>. <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions/24">Расскажите, что получилось и где возникли трудности</a>.</p>
+
+      <a class="requirements" lang="en" hreflang="en" href="./index.html#install">Installation and safety notes in English →</a>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="section-heading">
+        <p class="eyebrow">Два способа подключения</p>
+        <h2 id="how-title">С модулем LoRa или через другую ноду</h2>
+        <p>Для обоих вариантов подходит одна прошивка. После установки удерживайте <kbd>ESC</kbd>, чтобы открыть Settings.</p>
+      </div>
+      <div class="mode-grid">
+        <article class="mode-card" id="cap">
+          <span class="mode-number" aria-hidden="true">01</span>
+          <h3>Автономный Mesh Kit</h3>
+          <p>Подключите антенну к Cap LoRa-1262 до включения питания. Cardputer и Cap работают вместе как одна нода.</p>
+          <p class="mode-tag">Settings → Radio → Onboard (Cap LoRa)</p>
+          <p>В Settings выберите свой регион в <b>Region</b> и укажите смещение относительно <b>UTC</b>.</p>
+          <a href="#first-chat">Открыть первый чат →</a>
+        </article>
+        <article class="mode-card" id="companion">
+          <span class="mode-number" aria-hidden="true">02</span>
+          <h3>BLE Companion</h3>
+          <p>Можно обойтись без Cap и оставить текущую прошивку ноды с Bluetooth LE. Подключите антенну к ноде до включения питания. Отключите от неё приложение на телефоне на всё время работы с Cardputer.</p>
+          <p class="mode-tag">Settings → Radio → Companion via BLE</p>
+          <p>После перезагрузки выберите свою ноду в <b>Find node</b> и нажмите <kbd>Enter</kbd>. Если появится запрос, введите шестизначный PIN ноды и нажмите <kbd>Enter</kbd>. После синхронизации откроется <b>Chats</b>.</p>
+          <details>
+            <summary>Ноды нет в списке или связь прервалась?</summary>
+            <p>В Find node нажмите <kbd>R</kbd> для повторного поиска. При обрыве связи Cardputer сам попробует подключиться снова. На экране состояния Radio клавиша <kbd>R</kbd> повторяет попытку, а <kbd>F</kbd> забывает сохранённую ноду и запускает поиск.</p>
+            <p>В этом режиме изменения Region, Preset и Frequency в Settings применяются к подключённой ноде и перезагружают её.</p>
+          </details>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="practice" aria-labelledby="practice-title">
+      <div>
+        <p class="eyebrow">Интерактивное демо</p>
+        <h2 id="practice-title">Попробуйте личный чат</h2>
+        <p>Ответьте TrailOps. Выберите ноду, наберите короткое сообщение и посмотрите, что означает галочка.</p>
+        <p>Для пробы нужен только браузер. Сообщения остаются на этой странице.</p>
+        <a href="#install">К установке →</a>
+      </div>
+      <noscript>Включите JavaScript или <a href="#first-chat">прочитайте инструкцию</a>.</noscript>
+      <div class="practice-screen" hidden>
+        <div class="practice-bar"><b>Chats</b><span>DEMO</span></div>
+        <div id="recipients">
+          <p>Нажмите на имя или выберите адресата клавишами <kbd>↑</kbd> <kbd>↓</kbd> и <kbd>Enter</kbd>.</p>
+          <button type="button" id="channel">#Trail</button>
+          <button type="button" id="contact">TrailOps <span>1</span></button>
+          <p id="channel-hint" role="status" hidden><b>#</b> обозначает общий канал. Для личного сообщения выберите TrailOps.</p>
+        </div>
+        <div id="conversation" hidden>
+          <b>TrailOps</b>
+          <p class="incoming" id="question">Ты уже у моста?</p>
+          <div id="composer">
+            <label for="draft">Ответ для TrailOps</label>
+            <input id="draft" aria-describedby="question" type="text" maxlength="64" enterkeyhint="send" autocomplete="off" spellcheck="false" placeholder="Почти на месте!" />
+            <button type="button" id="send" disabled>Отправить в демо ↵</button>
+          </div>
+          <div id="outgoing" hidden>
+            <p class="outgoing"><span id="sent" dir="auto"></span> <b id="mark" aria-hidden="true"></b></p>
+            <p id="pending" tabindex="-1">Жёлтая точка означает, что ждём подтверждения доставки.</p>
+            <button type="button" id="deliver">Подтвердить доставку →</button>
+            <div id="received" tabindex="-1" hidden>
+              <p class="incoming">Понял, жду у моста!</p>
+              <p>Зелёная галочка подтверждает доставку на ноду. Она не показывает, прочитал ли человек сообщение.</p>
+            </div>
+          </div>
+          <button type="button" id="restart">↶ Начать заново</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="first-chat" aria-labelledby="conversation-title">
+      <div class="section-heading">
+        <p class="eyebrow">После настройки</p>
+        <h2 id="conversation-title">Первое личное сообщение</h2>
+        <ol>
+          <li>В <b>Chats</b> начните вводить имя собеседника или нажмите <kbd>Tab</kbd>, чтобы открыть список.</li>
+          <li>Выберите нужную ноду стрелками <kbd>↑</kbd> и <kbd>↓</kbd>. Символом <code>#</code> отмечены каналы. Нажмите <kbd>Enter</kbd>, чтобы открыть чат.</li>
+          <li>Проверьте имя собеседника, наберите сообщение и нажмите <kbd>Enter</kbd>.</li>
+        </ol>
+        <p>Зелёная ✓ в личном чате означает, что нода собеседника подтвердила доставку. Прочитал ли он сообщение, по галочке узнать нельзя. <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/docs/interface.ru.md#переписка">Ошибки доставки и повторная отправка</a>.</p>
+      </div>
+      <div class="feature-grid">
+        <article><h3>Переписка</h3><p>Обменивайтесь личными сообщениями, пишите в каналы, отвечайте с цитатой, добавляйте реакции и эмодзи.</p></article>
+        <article><h3>Кириллица</h3><p>Нажмите <kbd>Fn+L</kbd> для ввода по-русски и <kbd>Fn+H</kbd> для подсказки по раскладке. Шрифт поддерживает многие языки, но некоторые символы могут отсутствовать.</p></article>
+        <article><h3>История чатов</h3><p>Переписка сохраняется после перезагрузки. Прокрутите чат вверх, чтобы прочитать сообщения из архива.</p></article>
+        <article><h3>Список нод</h3><p>Найдите ноду по имени. Рядом видны уровень сигнала, число переходов, роль и время с последнего приёма.</p></article>
+        <article><h3>Настройки</h3><p>Выбирайте регион, настраивайте каналы, радио, Wi-Fi, MQTT и время прямо на Cardputer.</p></article>
+        <article><h3>Подключение телефона</h3><p>В режиме Onboard подключите официальное приложение Meshtastic к Cardputer, если Bluetooth включён и свободен.</p></article>
+      </div>
+      <p class="guide-link"><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/docs/interface.ru.md">Все экраны и сочетания клавиш →</a></p>
+    </section>
+
+    <section class="trust" aria-labelledby="trust-title">
+      <div>
+        <p class="eyebrow">Перед выпуском</p>
+        <h2 id="trust-title">Проверяем прошивку на Cardputer</h2>
+      </div>
+      <p>Перед стабильным релизом запускаем тесты и санитайзеры, собираем обе прошивки и проверяем расход памяти. На Cardputer воспроизводим тестовую переписку без отправки в эфир, проверяем экраны и хранилище. После перезагрузки восстанавливаем релизную прошивку и побайтно сверяем её с файлом сборки.</p>
+      <div class="text-links">
+        <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/hil/README.md#coverage-matrix">Что проверяем на устройстве →</a>
+        <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/CHANGELOG.md">История изменений →</a>
+        <a href="https://github.com/anton-vinogradov/meshtastic-adv/releases/latest">Последний релиз →</a>
+      </div>
+    </section>
+
+    <section class="section" id="other" aria-labelledby="other-title">
+      <div class="section-heading">
+        <p class="eyebrow">Другие способы установки</p>
+        <h2 id="other-title">Установка без браузера</h2>
+      </div>
+      <div class="path-grid">
+        <article>
+          <h3>WebBurner, M5Burner и M5Launcher</h3>
+          <p>Сравните версию в каталоге с <a href="https://github.com/anton-vinogradov/meshtastic-adv/releases/latest">последним релизом</a>. Если видите 0.4.36, дождитесь обновления или воспользуйтесь <a href="#install">установщиком в браузере</a>. Он заменит M5Launcher.</p>
+          <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#установка">Инструкции для каталога и SD-карты →</a>
+        </article>
+        <article>
+          <h3>Образ прошивки и esptool</h3>
+          <p>Для полной прошивки скачайте объединённый образ. Если выбрали образ factory, запишите также <code>unifont.bin</code> по адресу <code>0x340000</code>.</p>
+          <a href="https://github.com/anton-vinogradov/meshtastic-adv/releases/latest">Скачать последнюю версию →</a>
+        </article>
+      </div>
+    </section>
+
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <div class="section-heading">
+        <p class="eyebrow">Помощь</p>
+        <h2 id="faq-title">Если что-то пошло не так</h2>
+      </div>
+      <details>
+        <summary>Компьютер не видит Cardputer</summary>
+        <p>Подключите кабель с передачей данных напрямую, без USB-хаба. Удерживайте <kbd>G0</kbd> / <kbd>BOOT</kbd> при подключении, затем отпустите кнопку и повторите попытку.</p>
+      </details>
+      <details>
+        <summary>После прошивки экран остаётся чёрным</summary>
+        <p>Отключите и снова подключите кабель. ESP32-S3 иногда остаётся в режиме загрузчика до выключения питания.</p>
+      </details>
+      <details>
+        <summary>У меня нет модуля LoRa</summary>
+        <p>Выберите <a href="#companion">BLE Companion</a> с совместимой нодой. Если она не появилась в списке, отключите от неё приложение на телефоне и нажмите <kbd>R</kbd> для повторного поиска.</p>
+      </details>
+      <details>
+        <summary>Что настроить при первом запуске?</summary>
+        <p>Удерживайте <kbd>ESC</kbd>, чтобы открыть Settings. Для Cap укажите свой <b>Region</b> и смещение относительно <b>UTC</b>. Для отдельной ноды выберите <b>Radio → Companion via BLE</b>. Восстанавливайте настройки только из проверенной резервной копии.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <a href="https://github.com/anton-vinogradov/meshtastic-adv">Исходный код</a>
+      <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/docs/interface.ru.md">Интерфейс</a>
+      <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md">Документация по-русски</a>
+      <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions">Вопросы и идеи</a>
+    </div>
+    <p>Код открыт под лицензией GPL-3.0. Это независимая разработка. Проект Meshtastic и компания Meshtastic LLC не участвуют в ней и не предоставляли официального одобрения.</p>
+    <p>Meshtastic® — зарегистрированный товарный знак Meshtastic LLC. Изображения устройства © <a href="https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3">M5Stack</a>.</p>
+  </footer>
+</body>
+</html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate local links, images and heading fragments in public Markdown."""
+"""Validate local links, images and heading fragments in public Markdown and HTML."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def public_documents(root: Path) -> list[Path]:
     paths = [root / "README.md", root / "README.ru.md", root / "HARDWARE.md", root / "CHANGELOG.md"]
     paths.extend(sorted((root / "hil").glob("*.md")))
     paths.extend(sorted((root / "docs").glob("*.md")))
-    paths.append(root / "docs/index.html")
+    paths.extend(sorted((root / "docs").glob("*.html")))
     return [path for path in paths if path.is_file()]
 
 

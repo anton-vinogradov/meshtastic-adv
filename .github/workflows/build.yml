@@ -548,6 +548,7 @@ jobs:
             cp /tmp/m5burner-cover.png docs/img/m5burner-cover.png
             python /tmp/update_social_image.py \
               --html docs/index.html \
+              --html docs/ru.html \
               --image docs/img/hero.png \
               --url https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png \
               --demo docs/img/demo.gif \
@@ -568,7 +569,7 @@ jobs:
             cp docs/manifest.json "docs/versions/${GITHUB_REF_NAME}/manifest.json"
             cp docs/manifest.json /tmp/site-manifest.json
             python /tmp/check-installer.py --prune docs
-            git add README.md README.ru.md docs/firmware.factory.bin docs/unifont.bin docs/manifest.json docs/index.html docs/versions \
+            git add README.md README.ru.md docs/firmware.factory.bin docs/unifont.bin docs/manifest.json docs/index.html docs/ru.html docs/versions \
               docs/img/hero.gif docs/img/demo.gif docs/img/hero.png docs/img/m5burner-cover.png
             git add docs/img/demo-manifest.json
             if git diff --cached --quiet; then
@@ -613,6 +614,7 @@ jobs:
             --firmware "$firmware" \
             --font "$font" \
             --versions-index docs/versions/index.json \
+            --ru-index docs/ru.html \
             "${archive_args[@]}" \
             --hero "$hero" \
             --demo "$demo" \

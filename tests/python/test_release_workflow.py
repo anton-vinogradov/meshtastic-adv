@@ -22,6 +22,12 @@ def job(name: str) -> str:
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_release_and_repair_publish_and_verify_both_languages(self):
+        for workflow in (job("release"), FINISH_WORKFLOW):
+            self.assertIn("--html docs/ru.html", workflow)
+            self.assertIn("docs/index.html docs/ru.html docs/versions", workflow)
+            self.assertEqual(workflow.count("--ru-index docs/ru.html"), workflow.count("--versions-index"))
+
     def test_firmware_ci_checks_actual_log_formatter_after_overlay_sync(self):
         block = job("firmware")
         self.assertIn("python tests/native/test_stream_log.py", block)

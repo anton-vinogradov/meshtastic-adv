@@ -166,6 +166,27 @@ class WebPublishTests(unittest.TestCase):
                 delay=0,
             )
 
+    def test_stale_russian_installer_blocks_publication(self):
+        responses = [
+            self.response(manifest("1.2.3 (advui · engine 2.7.26)"), "manifest.json"),
+            self.response(self.firmware.read_bytes(), "firmware.factory.bin"),
+            self.response(self.font.read_bytes(), "unifont.bin"),
+            *(self.response(file.read_bytes(), path) for path, file in self.media_with_site_code.items()),
+            self.response(b"old page", "ru.html"),
+        ]
+        with mock.patch.object(web, "urlopen", side_effect=responses):
+            with self.assertRaisesRegex(web.WebPublishError, "ru.html bytes differ"):
+                web.verify(
+                    base_url=self.base,
+                    version="1.2.3 (advui · engine 2.7.26)",
+                    firmware_path=self.firmware,
+                    font_path=self.font,
+                    media_paths=self.media_with_site_code | {"ru.html": self.index},
+                    index_path=self.index,
+                    attempts=1,
+                    delay=0,
+                )
+
     def test_vendored_web_tools_directory_is_expanded_without_symlinks(self):
         vendor = self.root / "vendor"
         vendor.mkdir()

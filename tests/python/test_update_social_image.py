@@ -1,5 +1,7 @@
 import hashlib
 import importlib.util
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,34 @@ SPEC.loader.exec_module(social)
 
 
 class SocialImageTests(unittest.TestCase):
+    def test_release_updates_the_demo_on_both_installer_pages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pages = [root / "index.html", root / "ru.html"]
+            for page in pages:
+                page.write_bytes((ROOT / "docs" / page.name).read_bytes())
+            poster = root / "hero.png"
+            poster.write_bytes(b"next poster")
+            demo = root / "demo.gif"
+            demo.write_bytes(b"next demo")
+            story = root / "story.json"
+            story.write_text('{"frames":[{"delay_ms":4321}]}')
+            subprocess.run(
+                [
+                    sys.executable, social.__file__,
+                    "--html", pages[0], "--html", pages[1],
+                    "--image", poster, "--poster", poster, "--demo", demo, "--story", story,
+                    "--url", "https://anton-vinogradov.github.io/meshtastic-adv/img/hero.png",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            for page in pages:
+                html = page.read_text()
+                self.assertIn('data-duration-ms="4321"', html)
+                self.assertIn(f'demo.gif?sha256={hashlib.sha256(b"next demo").hexdigest()}', html)
+                self.assertEqual(html.count(f'hero.png?sha256={hashlib.sha256(b"next poster").hexdigest()}'), 4)
+
     def test_exact_two_social_urls_are_bound_to_content_hash(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

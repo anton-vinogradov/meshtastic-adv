@@ -143,6 +143,8 @@ def verify(
         "img/demo-manifest.json",
         "img/m5burner-cover.png",
     }
+    if "ru.html" in media:
+        required_media.add("ru.html")
     required_site_code = {
         "site.js",
         "site.css",
@@ -221,6 +223,7 @@ def main() -> None:
     parser.add_argument("--font", required=True, type=Path)
     parser.add_argument("--archive-tag")
     parser.add_argument("--index", type=Path)
+    parser.add_argument("--ru-index", type=Path)
     parser.add_argument("--versions-index", type=Path)
     parser.add_argument("--hero", required=True, type=Path)
     parser.add_argument("--demo", required=True, type=Path)
@@ -259,6 +262,8 @@ def main() -> None:
             media_paths["site.css"] = args.stylesheet
             media_paths["installer.js"] = args.installer
             media_paths.update(web_tools_media_paths(args.web_tools_dir))
+        if args.ru_index and not args.archive_tag:
+            media_paths["ru.html"] = args.ru_index
         verify(
             base_url=args.base_url,
             version=args.version,

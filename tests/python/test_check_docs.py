@@ -98,6 +98,16 @@ class DocumentationTests(unittest.TestCase):
         self.assertNotIn("любая BLE-совместимая", ru_readme)
         self.assertNotIn("любая стоковая BLE-нода", ru_readme)
 
+    def test_install_guides_link_to_first_chat_before_asking_for_feedback(self):
+        for name, link in (
+            ("README.md", "](#first-direct-message)"),
+            ("README.ru.md", "](#первое-личное-сообщение)"),
+            ("docs/index.html", 'href="#first-chat"'),
+        ):
+            with self.subTest(name=name):
+                before_feedback = (ROOT / name).read_text().partition("/discussions/24")[0]
+                self.assertIn(link, before_feedback)
+
     def test_feedback_links_lead_to_the_existing_discussion(self):
         discussion = "https://github.com/anton-vinogradov/meshtastic-adv/discussions/24"
         for name in ("README.md", "README.ru.md"):

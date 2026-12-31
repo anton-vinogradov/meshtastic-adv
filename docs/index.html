@@ -95,7 +95,7 @@
         <select id="ver"><option value="">latest stable</option></select>
       </div>
       <p class="requirements" id="install-requirements">Connect directly to the computer without a hub. If the port does not appear, hold <kbd>G0</kbd> / <kbd>BOOT</kbd> while connecting, then release.</p>
-      <p class="requirements" id="install-feedback-checkin">Installed it? <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions/24">Tell us how your first chat went</a>, or where you got stuck.</p>
+      <p class="requirements" id="install-feedback-checkin">Installed it? <a href="#how">Choose your radio</a>, then <a href="#first-chat">send your first direct message</a>. <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions/24">Tell us how it went</a> or where you got stuck.</p>
 
       <details class="ru-help" lang="ru">
         <summary>Инструкция и предупреждения по-русски</summary>
@@ -107,7 +107,7 @@
             <li>Подключите Cardputer ADV кабелем USB-C с передачей данных и нажмите <b>Connect &amp; Install</b>.</li>
             <li>После установки удерживайте <kbd>ESC</kbd>, чтобы открыть <b>Settings</b>. Если у вас Cap, задайте <b>Region</b> и <b>UTC</b>. Для отдельной ноды отключите от неё телефон и выберите <b>Radio → Companion via BLE</b>.</li>
           </ol>
-          <p><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#установка">Полная инструкция на русском →</a></p>
+          <p><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#установка">Установка</a> · <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#первое-личное-сообщение">Первое личное сообщение</a></p>
         </div>
       </details>
     </section>
@@ -134,11 +134,16 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="conversation-title">
+    <section class="section" id="first-chat" aria-labelledby="conversation-title">
       <div class="section-heading">
-        <p class="eyebrow">Built around conversations</p>
-        <h2 id="conversation-title">A messenger, not a menu maze</h2>
-        <p>Recent chats are home. Type to find a contact, press Enter to open, then write.</p>
+        <p class="eyebrow">After setup</p>
+        <h2 id="conversation-title">Send your first direct message</h2>
+        <ol>
+          <li>In <b>Chats</b>, start typing a contact’s name or press <kbd>Tab</kbd> to browse.</li>
+          <li>Use <kbd>↑</kbd> and <kbd>↓</kbd> to select their node. Rows marked <code>#</code> are channels. Press <kbd>Enter</kbd> to open the chat.</li>
+          <li>Check the name, type your message and press <kbd>Enter</kbd> to send.</li>
+        </ol>
+        <p>A green ✓ in a direct chat means the other node acknowledged delivery. It does not tell you whether anyone read the message. <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/docs/interface.md#conversation">Check delivery errors and retries</a>.</p>
       </div>
       <div class="feature-grid">
         <article><h3>Message naturally</h3><p>DMs and channels, delivery checks, replies, reactions, favourites and inline emoji.</p></article>

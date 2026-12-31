@@ -17,7 +17,7 @@ This unofficial client works with a Cap LoRa-1262 or [a compatible node over Blu
 
 > **[▶ Install in your browser](https://anton-vinogradov.github.io/meshtastic-adv/)** with desktop Chrome or Edge.
 >
-> [How did your first chat go?](https://github.com/anton-vinogradov/meshtastic-adv/discussions/24) Tell us what worked or where you got stuck.
+> [Send your first direct message](#first-direct-message) · [Tell us what worked or where you got stuck](https://github.com/anton-vinogradov/meshtastic-adv/discussions/24)
 
 ## Why
 
@@ -30,7 +30,7 @@ You get a device that boots straight into a usable messenger: pick a contact, ty
 - **🗨️ Recent chats home** — boots into your conversations (DMs + channels), newest first, each with a last-message preview, time and unread badge. Opening one jumps straight to the first unread message.
 - **💬 Direct messages** — open a node, type, send. PKI-encrypted DMs like the phone app.
 - **📢 Channels** — read and broadcast to any channel, right alongside your DMs.
-- **✅ Delivery status** — every sent message shows *sending* (dot) → *delivered* (green check, from the routing ACK) → *failed* (red ✗ with the reason). For channel broadcasts, the check is an implicit mesh acknowledgement: a neighbour was heard relaying the packet.
+- **✅ Delivery status** — a yellow dot means pending. A green ✓ confirms delivery to the other node for a DM or a relay by a neighbour for a channel. A red ✗ marks a failed send.
 - **⌨️ Cyrillic input + 😀 emoji** — type Russian on the Latin keyboard via a live transliteration layer (**Fn+L**); receive/render non-Latin text and inline emoji bitmaps; a **Tab** palette inserts emoji.
 - **🈶 Broad Unicode glyph coverage** — ASCII, Cyrillic and Latin-1 / Latin Extended-A letters (including Ä/Å/Ö) are built in, even without SD or a Unicode partition. CJK, Greek, Hebrew, Arabic and the rest of the Basic Multilingual Plane, plus emoji blocks, use the GNU Unifont partition the installer flashes automatically. The renderer is intentionally simple: complex-script shaping and bidirectional layout are not implemented, so Arabic/Hebrew display in code-point order.
 - **📇 Node list** — press **Tab** for the nodes currently known on-device, with a signal-bar meter (from SNR), hop count, last-heard age and role, in fixed columns.
@@ -77,7 +77,15 @@ Use the **[web installer](https://anton-vinogradov.github.io/meshtastic-adv/#ins
 | **Standalone Mesh Kit** with Cap LoRa-1262 | Use **Radio → Onboard (Cap LoRa)**. Set **Region** for your location and choose your **UTC** offset. |
 | **BLE Companion** without a cap | Disconnect the phone app from the other node. Select **Radio → Companion via BLE**, then [pair with your node](#companion-mode-drive-another-node-over-ble). |
 
-**Installing from a catalog or SD card**
+### First direct message
+
+1. In **Chats**, start typing a contact’s name or press **Tab** to browse known nodes and channels.
+2. Select the intended node with **↑ / ↓**. Rows marked `#` are channels. Press **Enter** to open the conversation.
+3. Check the name at the top. Type your message and press **Enter** to send. A green ✓ confirms that the node acknowledged delivery. It does not tell you whether anyone read the message.
+
+[Delivery errors, retries and replies](docs/interface.md#conversation)
+
+### Installing from a catalog or SD card
 
 - **WebBurner, M5Burner and M5Launcher** — compare the catalog version with the [latest GitHub release](https://github.com/anton-vinogradov/meshtastic-adv/releases/latest). If you see 0.4.36, wait for the catalog update or use the browser installer if you don't need to keep M5Launcher.
 - **M5Launcher and SD cards** — `meshtastic-adv-cardputer-adv-merged.bin` includes the firmware and font. Do not write it to an app slot. Writing it directly at `0x0` replaces M5Launcher. We have yet to verify the SD and online install options in M5Launcher 3.1.0.
@@ -117,7 +125,7 @@ Everything is keyboard-driven. The footer of each screen shows the live hints.
 |---|---|---|
 | Chats (home) | **↑ / ↓** · **Enter** | move · open the conversation |
 | Chats (home) | **← / →** | favourite / un-favourite |
-| Chats (home) | *type* | search all nodes to start a new chat |
+| Chats (home) | *type* | search known nodes and channels |
 | Chats (home) | **Tab** | switch to the full node list (and back) |
 | Conversation | *type* · **Enter** | write a reply · send |
 | Conversation | **Fn+L** | toggle Cyrillic (translit) input |

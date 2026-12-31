@@ -51,13 +51,14 @@ Your recent conversations — DMs and channels mixed, newest first.
   the last word was yours.
 - **Enter** opens the conversation **at the first unread message**.
 - **← / →** favourite / un-favourite the selected contact or channel.
-- **Typing** searches *all* nodes to start a new chat; **Tab** switches to the full node list.
+- **Type** to search known nodes and channels, or press **Tab** to browse the full list.
+  For a direct message, choose the recipient’s node. Rows marked `#` are channels.
 - In companion mode a small **Bluetooth rune** next to the title shows the link state
   (green = linked, yellow = reconnecting, red = down).
 
 ### Node list (Tab)
 
-Everyone the node DB knows, one row per node.
+Enabled channels appear first, followed by known nodes. Each row opens a conversation.
 
 ```
  42 nodes                  [2 new]  78%    <- nodes known to the mesh · battery
@@ -103,10 +104,10 @@ the middle, the compose bar sits at the bottom.
   sender's short name. Messages that arrive before the clock has synced are remembered by
   their uptime moment and get their real stamps backfilled the instant time arrives (within
   the same boot; across a power loss the arrival time is genuinely unknowable and stays blank).
-- **Delivery status** on your messages: a grey dot while sending → a **green ✓** on the
-  routing ACK → a **red ✗ with the reason** on failure. For a channel, ✓ is an implicit mesh
-  acknowledgement: a neighbour was heard relaying the packet, not confirmation that every
-  member received it. When the newest message has failed, **Enter resends it**.
+- **Delivery status** — a yellow dot means the message is pending. A red ✗ marks a failure.
+  - **Direct message** — a green ✓ means the recipient’s node acknowledged delivery. The app cannot tell whether the person read it.
+  - **Channel** — a green ✓ means your node heard a neighbour relay the packet. Other members may still miss it. A cyan ✓ on older broadcasts means the app sent them without tracking delivery.
+  - **Retry a direct message** — when the footer shows `ENTER resend`, press **Enter** to retry the most recent failed DM in this conversation. Check the message first. Newer messages may already have arrived or gone through. This shortcut only works in direct chats.
 - **↑ / ↓** scroll the history — **hold to keep scrolling** (arrows auto-repeat everywhere,
   and so does backspace while erasing text); opening a thread auto-jumps to the first unread.
 - **Scrolling past the top pages into the flash archive**: messages evicted from the live
@@ -126,15 +127,11 @@ the middle, the compose bar sits at the bottom.
   quote or pending letter; **← / →** switch pages and **Esc** returns to the exact
   editor. Also available at **Settings → Device → RU keys**. Shift capitalizes the
   first letter of a combination (`Shch` → Щ, or simply `W`); digits and punctuation pass through.
-- **← / →** enter *message pick* mode: ↑/↓ choose a received message, then
-  - **→ reaction** — a quick strip of tapbacks (`</>` pick, Enter sends). Reactions from
-    others (including phone apps) show under the message they refer to.
-  - **← reply** — quotes the picked message in your next send; the thread draws the quote
-    in a frame above your message, with the original's time and sender inside (often its
-    only surviving trace once the original scrolls out of history), and phone apps render
-    it as a proper reply.
-  - Messages from very old history (pre-reactions builds) have no packet id and can't be
-    reacted to — the footer says so.
+- **Quote or react** — in the open conversation, press **←** for a quoted reply or **→** for a reaction.
+  Use **↑ / ↓** to select a message, then press **Enter**.
+  - **Reply** — type your reply and press **Enter** to send. If the original is still loaded, a framed excerpt appears above your reply.
+  - **React** — choose an emoji with **← / →** and press **Enter** to send it. Reactions appear under the original message.
+  - If the footer shows `old msg: no id`, the message lacks the packet ID needed for both actions. Select another message or press **Esc**.
 - **ESC** goes back. The footer's right corner always shows **our own battery**.
 
 ### Settings (long-press ESC anywhere)
@@ -159,14 +156,13 @@ instead (see below); WiFi / MQTT / Device / Radio stay local to the Cardputer.
 
 ### Companion mode (Settings → Radio → Companion via BLE)
 
-The Cardputer becomes a keyboard + screen terminal for **another, stock Meshtastic node**
-(Heltec, T-Beam, RAK…) over Bluetooth — its own LoRa cap is not needed. The other node keeps
-its normal firmware; the Cardputer talks to the same BLE client API the phone app uses.
+The Cardputer uses a compatible Meshtastic node over Bluetooth LE. You can keep the node’s firmware and leave the Cap off.
+Disconnect the phone app first and keep it disconnected while the Cardputer uses the link.
 
 1. **Scan** — after the reboot you land in *Find node*: nearby Meshtastic nodes with names
    and signal. `↑/↓` choose, **Enter** connects, **R** rescans.
-2. **Pairing** — the first connect asks for the **PIN shown on the node's screen** (digits,
-   Enter). The bond is remembered; later connects are automatic, including after reboots.
+2. **Pairing** — if prompted, enter the six-digit PIN shown on the node or set in its Bluetooth settings.
+   Press **Enter**. The Cardputer saves the pairing and tries to reconnect after a reboot.
 3. **Linked** — the node's contacts and channels download and you land in Chats. Everything
    above — PKI-encrypted DMs, delivery checkmarks, reactions, replies, channels — now goes
    through the linked node's radio.

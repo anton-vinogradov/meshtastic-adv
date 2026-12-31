@@ -6,16 +6,18 @@
 [![Release](https://img.shields.io/github/v/release/anton-vinogradov/meshtastic-adv)](https://github.com/anton-vinogradov/meshtastic-adv/releases/latest)
 [![License](https://img.shields.io/github/license/anton-vinogradov/meshtastic-adv)](LICENSE)
 
-**A keyboard-first [Meshtastic](https://meshtastic.org) client for the [M5Stack Cardputer ADV](https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3) — with its own Cap LoRa-1262 (SX1262), or driving any BLE-capable stock Meshtastic node.**
+**Use the [M5Stack Cardputer ADV](https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3) keyboard to chat on [Meshtastic®](https://meshtastic.org/) networks without a phone.**
 
-A from-scratch on-device UI focused on one thing: making it genuinely comfortable to **message people over the mesh** from a pocket QWERTY device — no phone required — while keeping the proven Meshtastic radio stack underneath. No LoRa cap? [Companion mode](#companion-mode-drive-another-node-over-ble) turns the Cardputer into a terminal for a Heltec / T-Beam / RAK you already own.
+This unofficial client works with a Cap LoRa-1262 or [a compatible node over Bluetooth LE](#companion-mode-drive-another-node-over-ble). Both setups use the same firmware.
 
 <p align="center">
   <img src="docs/img/demo.gif?sha256=788297130a811d3d1fd3bc6bdb2acdd835e52146473aacfbbbebb37011ae179e" width="72%" alt="Meshtastic ADV: opening an unread chat, typing with emoji, receiving an acknowledgement and reply, reacting, then sending a quoted Cyrillic reply"/>
   <br/><sub>16-second demo · real firmware UI with a synthetic conversation</sub>
 </p>
 
-> **[▶ Install in your browser](https://anton-vinogradov.github.io/meshtastic-adv/)** — one click, no toolchain (desktop Chrome/Edge).
+> **[▶ Install in your browser](https://anton-vinogradov.github.io/meshtastic-adv/)** with desktop Chrome or Edge.
+>
+> [How did your first chat go?](https://github.com/anton-vinogradov/meshtastic-adv/discussions/24) Tell us what worked or where you got stuck.
 
 ## Why
 
@@ -41,8 +43,8 @@ You get a device that boots straight into a usable messenger: pick a contact, ty
 - **🛟 Automatic SD settings profile** — identity and keys, channels, radio/WiFi/MQTT configuration, companion choice, UI preferences and every favourite are synchronized in the background and restored automatically after a clean ADV reinstall. Messages stay private to internal flash and are not copied.
 - **⚙️ On-device settings** — name, region, modem preset, frequency, channel, role, hop limit, TX power, rebroadcast mode, UTC, WiFi and MQTT, all editable on the device (long-press **ESC**).
 - **🔋 Screen auto-off** — the display powers down after 15 s…5 min idle (your pick); any key wakes it, alerts still beep and flash the LED while it's dark.
-- **📱 Phone app still works** — the stock Bluetooth API stays on: pair the official Meshtastic app (the Cardputer shows the pairing PIN) and use it alongside the on-device UI whenever Bluetooth is free.
-- **🔗 Companion mode** — no LoRa cap? Pair the Cardputer with **any BLE-capable stock Meshtastic node** (Heltec, T-Beam, RAK…) and use its radio: the whole chat UI above, through the other node. [Details below.](#companion-mode-drive-another-node-over-ble)
+- **📱 Phone app** — in **Onboard** mode you can pair the official Meshtastic app with the Cardputer when Bluetooth is enabled and free. The pairing PIN appears on the Cardputer.
+- **🔗 Companion mode** — [connect to a compatible Meshtastic node over Bluetooth LE](#companion-mode-drive-another-node-over-ble) and use its radio without a LoRa cap.
 
 <p align="center"><b><a href="docs/interface.md#screens-at-a-glance">▶ See every screen with captions →</a></b></p>
 
@@ -62,18 +64,23 @@ Release hardening changes and migration notes are kept in the [changelog](CHANGE
 
 ## Install
 
-The easiest way is the **[web installer](https://anton-vinogradov.github.io/meshtastic-adv/)** (ESP Web Tools):
+Use the **[web installer](https://anton-vinogradov.github.io/meshtastic-adv/#install)** on a computer with Chrome or Edge. Check that you have a **Cardputer ADV**. The original Cardputer uses a different keyboard.
 
-1. If using a Cap, attach its **LoRa antenna** first — *never power the PA without it.* The Cap is optional in BLE companion mode.
-2. Export your Meshtastic configuration from the official app before any full erase.
-3. Open the page in desktop **Chrome** or **Edge**, plug the Cardputer in with a **data** USB-C cable.
-4. Click **Install**. If the device isn't listed, hold **G0/BOOT** while connecting, then release.
-5. After flashing, long-press **ESC** → set your **Region** and **UTC**.
+**To keep M5Launcher, stop here.** The browser installer replaces it.
 
-**No computer?** Two on-device paths:
+1. If using a Cap LoRa-1262, **attach the antenna before powering it on**. Export your Meshtastic configuration from the official app. A full erase removes settings and chat history.
+2. Connect the Cardputer with a USB-C data cable. Click **Connect & Install**. If the port is missing, hold **G0/BOOT** while connecting, then release.
+3. After installation, hold **ESC** to open **Settings**. Choose the setup that matches your hardware.
 
-- **M5Launcher catalog** — in the launcher's online-install (OTA) menu, find **Meshtastic ADV** and install from there: the catalog entry is a complete merged image and the launcher places everything correctly. Same firmware is in **M5Burner** (Cardputer category).
-- **M5Launcher from SD card** — use `meshtastic-adv-cardputer-adv-merged.bin` from the [latest release](https://github.com/anton-vinogradov/meshtastic-adv/releases) and flash it as a **full firmware** (written to address `0x0`, replacing the launcher) — *not* as an app/OTA install. An app-slot install runs this firmware on the launcher's partition layout, which ends in restarts and a dead keyboard. Don't use `factory.bin` here: it lacks the Unicode font.
+| Setup | What to do in Settings |
+|---|---|
+| **Standalone Mesh Kit** with Cap LoRa-1262 | Use **Radio → Onboard (Cap LoRa)**. Set **Region** for your location and choose your **UTC** offset. |
+| **BLE Companion** without a cap | Disconnect the phone app from the other node. Select **Radio → Companion via BLE**, then [pair with your node](#companion-mode-drive-another-node-over-ble). |
+
+**Installing from a catalog or SD card**
+
+- **WebBurner, M5Burner and M5Launcher** — compare the catalog version with the [latest GitHub release](https://github.com/anton-vinogradov/meshtastic-adv/releases/latest). If you see 0.4.36, wait for the catalog update or use the browser installer if you don't need to keep M5Launcher.
+- **M5Launcher and SD cards** — `meshtastic-adv-cardputer-adv-merged.bin` includes the firmware and font. Do not write it to an app slot. Writing it directly at `0x0` replaces M5Launcher. We have yet to verify the SD and online install options in M5Launcher 3.1.0.
 
 Prefer the CLI? Grab `meshtastic-adv-vX.Y.Z.factory.bin` from the [latest release](https://github.com/anton-vinogradov/meshtastic-adv/releases) and flash it at offset `0x0` with esptool; add `unifont.bin` at `0x340000` for broad Unicode glyph coverage (or drop it on the SD card root instead) — or just take `meshtastic-adv-cardputer-adv-merged.bin`, which contains both in one file.
 
@@ -124,17 +131,15 @@ In Settings, **↑/↓** move, **Enter** edits (toggles for on/off items), **ESC
 
 ## Companion mode: drive another node over BLE
 
-The Cardputer can act as a **keyboard + screen terminal for a separate Meshtastic node** instead of (or without) its own LoRa cap. It connects as a BLE client to the node's standard Bluetooth API — the same one the phone app uses — so **the other node stays on stock firmware, zero changes**.
+The Cardputer uses the same Bluetooth API as the Meshtastic phone app. You can keep the existing firmware on your radio node.
 
-1. Long-press **ESC** → **Settings** → **Radio** → **Companion via BLE** → the device reboots into a scan.
-2. Pick your node from the list, type the **PIN** shown on the node's screen.
-3. Done — it downloads the node's contacts and channels and drops you into Chats. Everything works as usual (PKI DMs, delivery checkmarks, reactions, replies), just through the other node's radio.
+1. Make sure the node's LoRa antenna is attached before powering it on. Disconnect the phone app and keep it disconnected while using the Cardputer. Both clients need the same Bluetooth connection.
+2. Hold **ESC** and choose **Settings → Radio → Companion via BLE**. The Cardputer restarts and scans for nodes on first use.
+3. Select your node and press **Enter**. If prompted, enter the six-digit **PIN** displayed or configured on that node. Press **Enter**. Once contacts and channels sync, **Chats** opens.
 
-A Bluetooth rune in the Chats header shows the link state; the link auto-reconnects after drops. **Settings → Radio** doubles as a status page (link signal, the node's battery, traffic; **R** reconnect, **F** forget the node). Switch back with **Radio → Onboard (Cap LoRa)**.
+If the link drops, the Cardputer tries to reconnect automatically. To check the connection, select **Settings → Radio → Companion via BLE** again. Press **R** to reconnect or **F** to clear the saved peer address and scan again. Switch back with **Radio → Onboard (Cap LoRa)**.
 
 You can also **configure the linked node from the Cardputer**, like the phone app does: Settings shows the *node's* values, **Name / Short / Channel** apply instantly over the link, and **Region / Preset / Frequency** make the node save and reboot itself while the link recovers on its own.
-
-> 📱 The node has a single Bluetooth slot — close the Meshtastic phone app while the Cardputer is linked, or they'll fight over it.
 
 ## Architecture
 
@@ -160,7 +165,7 @@ See [docs/interface.md](docs/interface.md) for the on-screen details and [HARDWA
 | Part | Detail |
 |---|---|
 | MCU | M5Stack Cardputer ADV — Stamp-S3A (ESP32-S3FN8, 8 MB flash, **no PSRAM**) |
-| Radio | Cap LoRa-1262 — Semtech **SX1262**, 868–923 MHz, external antenna — *or* any BLE-capable stock Meshtastic node (companion mode) |
+| Radio | Cap LoRa-1262 — Semtech **SX1262**, 868–923 MHz, external antenna — or a compatible Meshtastic node over BLE |
 | Display | 1.14" 240×135 IPS |
 | Input | 56-key QWERTY |
 | Audio | ES8311 codec + speaker |
@@ -193,7 +198,7 @@ Hardware remains an explicit opt-in; commands, fixture safeguards and the covera
 
 The read **and** write paths are done and running on real hardware: node list, DMs, channels, delivery status, Cyrillic, emoji, reactions, replies, favourites, sound, timestamps, persisted history, on-device settings and BLE companion mode all work today. Companion mode has been manually exercised end-to-end over BLE (encrypted DM through the linked node and routing ACK back); the actual BLE GATT transport is not yet part of the automated release fixture.
 
-The stable 1.0 line is maintained with the same hardware release gate; ongoing work
+Stable releases use the same hardware checks. Current work
 focuses on field reliability, memory headroom and small usability improvements.
 
 ## License

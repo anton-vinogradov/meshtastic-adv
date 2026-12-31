@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Meshtastic ADV for Cardputer · keyboard-first mesh messenger</title>
-  <meta name="description" content="Turn an M5Stack Cardputer ADV into a keyboard-first Meshtastic messenger. Use its LoRa cap or a BLE-capable stock node, and install from your browser." />
+  <meta name="description" content="Install a keyboard messenger for Meshtastic networks on M5Stack Cardputer ADV. Use Cap LoRa-1262 or a compatible Bluetooth LE node. No phone required." />
   <meta name="theme-color" content="#05060a" />
   <meta name="robots" content="index,follow" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
@@ -50,9 +50,9 @@
   <main id="main" tabindex="-1">
     <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">M5Stack Cardputer ADV</p>
+        <p class="eyebrow">Unofficial client for M5Stack Cardputer ADV</p>
         <h1 id="hero-title">Message the mesh.<br><span>No phone required.</span></h1>
-        <p class="lede">A fast, keyboard-first Meshtastic client that boots straight into your conversations. Type, send, see delivery status — all on a pocket QWERTY device.</p>
+        <p class="lede">Read messages and reply from the Cardputer ADV keyboard. Use a Cap LoRa-1262 or pair with a compatible <a href="https://meshtastic.org/">Meshtastic®</a> node over Bluetooth LE.</p>
         <ul class="value-list" aria-label="Key benefits">
           <li>Real chat UI with DMs, channels and persisted history</li>
           <li>Cyrillic, Unicode, emoji, reactions and replies</li>
@@ -75,12 +75,13 @@
       <div class="install-intro">
         <p class="eyebrow">Browser installer</p>
         <h2 id="install-title">Flash the latest stable release</h2>
-        <p>Use desktop Chrome or Edge and a data USB-C cable. The installer writes the firmware and its GNU Unifont glyph partition together.</p>
+        <p>For Cardputer ADV only. Use desktop Chrome or Edge and a USB-C data cable. The installer writes both the firmware and the Unicode font.</p>
       </div>
 
       <div class="safety" id="install-safety" role="note" aria-label="Important safety information">
         <p><strong><span aria-hidden="true">!</span> Attach the LoRa antenna before powering a Cap LoRa-1262.</strong> Running its PA without an antenna can permanently damage it.</p>
-        <p><strong><span aria-hidden="true">!</span> Back up your Meshtastic configuration first.</strong> A full erase removes settings and message history; use the official app's configuration export before continuing.</p>
+        <p><strong><span aria-hidden="true">!</span> Back up your Meshtastic configuration first.</strong> Use the official app to export it. A full erase removes settings and message history.</p>
+        <p><strong><span aria-hidden="true">!</span> Using M5Launcher?</strong> This browser installer replaces it. Stop here if you want to keep it.</p>
       </div>
 
       <esp-web-install-button manifest="./manifest.json">
@@ -94,15 +95,17 @@
         <select id="ver"><option value="">latest stable</option></select>
       </div>
       <p class="requirements" id="install-requirements">Connect directly to the computer without a hub. If the port does not appear, hold <kbd>G0</kbd> / <kbd>BOOT</kbd> while connecting, then release.</p>
+      <p class="requirements" id="install-feedback-checkin">Installed it? <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions/24">Tell us how your first chat went</a>, or where you got stuck.</p>
 
       <details class="ru-help" lang="ru">
         <summary>Инструкция и предупреждения по-русски</summary>
         <div>
-          <p><strong>Сначала подключите LoRa-антенну</strong> — питание усилителя без антенны может повредить кап. Перед полной очисткой <strong>сохраните конфигурацию Meshtastic</strong>.</p>
+          <p>Если используете Cap LoRa-1262, <strong>подключите антенну до включения питания</strong>. Сохраните конфигурацию через официальное приложение Meshtastic. Полная очистка удалит настройки и историю чатов.</p>
+          <p><strong>Установщик заменит M5Launcher.</strong> Если хотите сохранить лаунчер, остановитесь на этом шаге.</p>
           <ol>
             <li>Откройте страницу в десктопном Chrome или Edge.</li>
-            <li>Подключите Cardputer data-кабелем USB-C и нажмите <b>Connect &amp; Install</b>.</li>
-            <li>После установки: долгое <kbd>ESC</kbd> → выставьте <b>Region</b> и <b>UTC</b>.</li>
+            <li>Подключите Cardputer ADV кабелем USB-C с передачей данных и нажмите <b>Connect &amp; Install</b>.</li>
+            <li>После установки удерживайте <kbd>ESC</kbd>, чтобы открыть <b>Settings</b>. Если у вас Cap, задайте <b>Region</b> и <b>UTC</b>. Для отдельной ноды отключите от неё телефон и выберите <b>Radio → Companion via BLE</b>.</li>
           </ol>
           <p><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md#установка">Полная инструкция на русском →</a></p>
         </div>
@@ -113,20 +116,20 @@
       <div class="section-heading">
         <p class="eyebrow">Two ways to mesh</p>
         <h2 id="how-title">Use the radio you already have</h2>
-        <p>The messenger stays the same; only the radio path changes.</p>
+        <p>Both setups use the same firmware. After installation, hold <kbd>ESC</kbd> to open Settings.</p>
       </div>
       <div class="mode-grid">
         <article class="mode-card">
           <span class="mode-number" aria-hidden="true">01</span>
-          <h3>Onboard LoRa</h3>
-          <p>Attach an M5Stack Cap LoRa-1262 and the Cardputer becomes a complete standalone Meshtastic node.</p>
-          <p class="mode-tag">Pocket messenger · one device</p>
+          <h3>Standalone Mesh Kit</h3>
+          <p>Attach the antenna to the Cap LoRa-1262 before powering on. Set your region and UTC offset on the Cardputer.</p>
+          <p class="mode-tag">Radio → Onboard (Cap LoRa)</p>
         </article>
         <article class="mode-card">
           <span class="mode-number" aria-hidden="true">02</span>
-          <h3>BLE companion</h3>
-          <p>No cap required. Pair with a BLE-capable stock Heltec, T-Beam, RAK or other Meshtastic node and drive its radio over Bluetooth.</p>
-          <p class="mode-tag">Your existing node · zero firmware changes</p>
+          <h3>BLE Companion</h3>
+          <p>No cap needed. Check the node’s antenna before power-up. Disconnect the phone app, select the node on the Cardputer and enter the node’s six-digit PIN if prompted.</p>
+          <p class="mode-tag">Radio → Companion via BLE</p>
         </article>
       </div>
     </section>
@@ -143,7 +146,7 @@
         <article><h3>Keep the history</h3><p>Conversations survive reboots; older messages page back from a flash archive.</p></article>
         <article><h3>Read the mesh</h3><p>Find nodes by name and see signal, hop count, role and last-heard age in fixed columns.</p></article>
         <article><h3>Configure on-device</h3><p>Region, channels, radio, WiFi, MQTT, time and companion mode — no phone setup required.</p></article>
-        <article><h3>Stay compatible</h3><p>The stock Meshtastic Client API remains available, including the official phone app when Bluetooth is free.</p></article>
+        <article><h3>Connect a phone</h3><p>In Onboard mode, you can pair the official Meshtastic app with the Cardputer when Bluetooth is enabled and free.</p></article>
       </div>
       <p class="guide-link"><a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/docs/interface.md">Explore every screen and shortcut →</a></p>
     </section>
@@ -168,9 +171,9 @@
       </div>
       <div class="path-grid">
         <article>
-          <h3>M5Launcher / M5Burner</h3>
-          <p>Find <b>Meshtastic ADV</b> in the Cardputer catalog. Its merged image already contains the firmware and Unicode font.</p>
-          <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.md#install">Catalog instructions →</a>
+          <h3>WebBurner, M5Burner and M5Launcher</h3>
+          <p>Compare the catalog version with the <a href="https://github.com/anton-vinogradov/meshtastic-adv/releases/latest">latest release</a>. If you see 0.4.36, wait for the update or use the <a href="#install">browser installer</a>. The browser installer replaces M5Launcher.</p>
+          <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.md#install">Catalog and SD card instructions →</a>
         </article>
         <article>
           <h3>Release image / esptool</h3>
@@ -195,11 +198,11 @@
       </details>
       <details>
         <summary>I do not have a LoRa cap</summary>
-        <p>Install normally, then long-press <kbd>ESC</kbd> → <b>Settings</b> → <b>Radio</b> → <b>Companion via BLE</b>. Pair with any BLE-capable stock Meshtastic node and use its radio.</p>
+        <p>Use <a href="#how">BLE Companion</a> with a compatible node. If the node is missing from the list, disconnect the phone app and press <kbd>R</kbd> to scan again.</p>
       </details>
       <details>
         <summary>What should I do on first boot?</summary>
-        <p>Long-press <kbd>ESC</kbd> and set the legal <b>Region</b> for your location plus your <b>UTC</b> offset. Restore other Meshtastic settings only from a backup you trust.</p>
+        <p>Hold <kbd>ESC</kbd> to open Settings. With a Cap, set the correct <b>Region</b> for your location and your <b>UTC</b> offset. For a separate node, choose <b>Radio → Companion via BLE</b>. Only restore settings from a backup you trust.</p>
       </details>
     </section>
   </main>
@@ -211,7 +214,7 @@
       <a href="https://github.com/anton-vinogradov/meshtastic-adv/blob/main/README.ru.md">Документация по-русски</a>
       <a href="https://github.com/anton-vinogradov/meshtastic-adv/discussions">Questions &amp; ideas</a>
     </div>
-    <p>Open source under GPL-3.0. Unofficial community project; not affiliated with or endorsed by Meshtastic LLC.</p>
+    <p>Open source under GPL-3.0. This independent project is not affiliated with or endorsed by the Meshtastic project or Meshtastic LLC.</p>
     <p>Meshtastic® is a registered trademark of Meshtastic LLC. Device imagery © <a href="https://shop.m5stack.com/products/m5stack-cardputer-adv-version-esp32-s3">M5Stack</a>.</p>
   </footer>
 </body>

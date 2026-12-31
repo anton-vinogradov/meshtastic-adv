@@ -79,6 +79,43 @@ class DocumentationTests(unittest.TestCase):
             content = (ROOT / name).read_text()
             self.assertRegex(content, r"</p>\n\n> \*\*\[▶ ")
 
+    def test_install_guides_warn_about_stale_online_catalog_version(self):
+        for relative in ("README.md", "README.ru.md", "docs/index.html"):
+            content = (ROOT / relative).read_text()
+            self.assertIn("0.4.36", content, relative)
+            self.assertIn("https://github.com/anton-vinogradov/meshtastic-adv/releases/latest", content, relative)
+
+    def test_install_guides_separate_standalone_mesh_kit_and_ble_companion(self):
+        for relative in ("README.md", "docs/index.html"):
+            content = (ROOT / relative).read_text()
+            self.assertIn("Standalone Mesh Kit", content, relative)
+            self.assertIn("BLE Companion", content, relative)
+            self.assertNotIn("any BLE-capable stock Meshtastic node", content, relative)
+        ru_readme = (ROOT / "README.ru.md").read_text()
+        self.assertIn("Автономный Mesh Kit", ru_readme)
+        self.assertIn("BLE Companion", ru_readme)
+        self.assertNotIn("любую BLE-совместимую", ru_readme)
+        self.assertNotIn("любая BLE-совместимая", ru_readme)
+        self.assertNotIn("любая стоковая BLE-нода", ru_readme)
+
+    def test_feedback_links_lead_to_the_existing_discussion(self):
+        discussion = "https://github.com/anton-vinogradov/meshtastic-adv/discussions/24"
+        for name in ("README.md", "README.ru.md"):
+            self.assertIn(f"]({discussion})", (ROOT / name).read_text(), name)
+        site = (ROOT / "docs/index.html").read_text()
+        _, marker, feedback = site.partition('id="install-feedback-checkin"')
+        self.assertTrue(marker)
+        self.assertIn(f'href="{discussion}"', feedback.partition("</p>")[0])
+
+    def test_installer_warns_about_replacing_m5launcher_before_connect(self):
+        site = (ROOT / "docs/index.html").read_text()
+        before_button, button, _ = site.partition("<esp-web-install-button")
+        self.assertTrue(button)
+        _, marker, safety = before_button.partition('id="install-safety"')
+        self.assertTrue(marker)
+        self.assertIn("M5Launcher", safety)
+        self.assertIn("replaces", safety)
+
     def test_missing_local_asset_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

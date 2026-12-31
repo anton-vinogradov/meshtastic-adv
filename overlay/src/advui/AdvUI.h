@@ -117,9 +117,14 @@ class AdvUI : public concurrency::OSThread
 #endif
     bool applyName(); // returns true if it scheduled a reboot (frequency/channel)
     void applyLoRa(int target, int value);
-    void rebuildFiltered();
+    bool rebuildFiltered();
+    void rememberListRow();
+    uint32_t focusedNode = 0;
+    int focusedChannel = -1;
+    bool chatFocus = false, chatLost = false;
     int buildNodeList(uint16_t *out, int max, const char *query);
     int buildChannels(const char *query);
+    void drawListKeys(lgfx::LGFXBase *g, bool search);
     void drawChannelRow(int chIdx, int y);
     void openEntry(int s); // open the combined-list entry at index s (channel or node)
     int firstUnreadIdx();  // ring index of the first unread message in the open thread, or -1
@@ -131,6 +136,7 @@ class AdvUI : public concurrency::OSThread
     SendFailure sendMessage(uint32_t to, const char *text, uint32_t replyId = 0);
     SendFailure sendChannel(int chIdx, const char *text, uint32_t replyId = 0);
     SendFailure sendReaction(int msgIdx, const char *label); // tapback on g_msgs[msgIdx]
+    bool inThread(uint32_t from, uint32_t to, uint8_t channel) const;
     int matchedFromNewest(int back); // ring index of the thread's back-th newest message
     void handleKey(char c);
     void screenSleep(); // cut the display power rail (auto-off)
@@ -178,6 +184,14 @@ class AdvUI : public concurrency::OSThread
     int lastDrawScroll = 0;    // chatScroll at the end of the last draw (user-delta base)
     void histStage(int depth); // stage the archive slice for this depth into g_arch
     void histExit();           // back to the pure live view
+    bool selectMessage(int back);
+    int resolveSelection();
+    int failedDM(uint32_t packetId = 0);
+    void drawRetry(lgfx::LGFXBase *g);
+    uint32_t retryId = 0;
+    bool retryShown = false;
+    uint32_t pickId = 0, pickFrom = 0;
+    int pickStart = 0;
     int reactSel = -1;        // >= 0: picking a message (0 = newest, counts back)
     bool pickReply = false;   // the pick is for a reply (LEFT) rather than a reaction (RIGHT)
     bool reactStrip = false;  // the quick-reaction strip is open
@@ -210,17 +224,24 @@ class AdvUI : public concurrency::OSThread
     int netScroll = 0;        // first visible net-page row
     bool netDirty = false;    // net config changed -> save + reboot on exit
     int pickTarget = 0;       // MODE_PICKLIST: 0 = region, 1 = preset
+    int pickOriginal = -1;
+    bool firstRegion = false;
+    char initialRadioText[12] = {}; // channel or formatted frequency, including terminator
+    bool sameRadioText() const;
+    bool sameRadioPick() const;
     int pickSel = 0;          // list-picker cursor
     int pickScroll = 0;       // first visible list-picker row
 
     int bleSel = 0;               // cursor in the BLE scan list
-    uint32_t bleSavedMs = 0;      // when a peer was just saved (transient "saved" note)
+    char displayedAddr[18] = {};
+    uint8_t displayedType = 0;
     char pinBuf[8] = {0};         // pairing-PIN entry (MODE_BLEPIN)
     uint8_t pinLen = 0;
     bool bleAttemptArmed = false; // crash-guard flag file is on disk for this attempt
     uint32_t bleRetryMs = 0;      // last auto-reconnect attempt (backoff timer)
     bool linkJumped = false;      // already auto-jumped to Chats for this link session
     bool companionEntered = false; // jumped to the scan screen after the splash yet
+    bool deleteFailed = false;
     bool confirmDel = false;       // Del arms; Enter confirms the captured identity
     Conv pendingDelete = {};
     Mode btPinReturn = MODE_CHATS; // where the phone-pairing PIN screen returns

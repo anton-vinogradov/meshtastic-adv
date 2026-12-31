@@ -752,7 +752,7 @@ void drawBoltGlyph(lgfx::LGFXBase *g, int x, int y, uint16_t color)
 uint16_t linkColor()
 {
     switch (g_linkState) {
-    case BLE_CONNECTED: return 0x07E0;               // green
+    case BLE_CONNECTED: return g_linkConfigDone ? 0x07E0 : 0xFFE0;
     case BLE_CONNECTING:
     case BLE_PAIRING:   return 0xFFE0;               // yellow: in progress
     default:            return 0xF800;               // red: no link
@@ -1697,6 +1697,23 @@ void fitWidth(lgfx::LGFXBase *g, char *s, int budget)
         utf8TrimLast(s);
 }
 
+void appendEllipsis(lgfx::LGFXBase *g, char *s, size_t capacity, int budget)
+{
+    const int dots = g->textWidth("...");
+    while (s[0] && (strlen(s) + 4 > capacity || labelWidth(g, s) + dots > budget))
+        utf8TrimLast(s);
+    if (capacity >= 4 && budget >= dots)
+        strcat(s, "...");
+}
+
+void fitName(lgfx::LGFXBase *g, char *s, size_t capacity, int budget)
+{
+    if (textNeedsUnicode(s))
+        g->setFont(&cyrFont);
+    if (labelWidth(g, s) > budget)
+        appendEllipsis(g, s, capacity, budget);
+}
+
 bool textNeedsUnicode(const char *s)
 {
     while (*s)
@@ -2088,7 +2105,7 @@ struct NetField {
     const char *label;
     bool isBool;
 };
-const NetField kWifiFields[] = {{"WiFi on (turns BT off)", true}, {"Network name", false}, {"Password", false}};
+const NetField kWifiFields[] = {{"WiFi", true}, {"Network name", false}, {"Password", false}};
 // Uplink/downlink live on the CHANNEL, not the module — but MQTT is dead without
 // them (the engine's thread shuts itself down for good unless some channel opts
 // in), and the stock menu that carried these toggles is compiled out here. So
@@ -2214,10 +2231,82 @@ const char *editTitle(int t)
                     : "Set long name";
 }
 
+// Font0 ignores control bytes on the Cardputer. Keep each arrow in one 6 px cell.
+void drawArrow(lgfx::LGFXBase *g, int x, int y, char dir, uint16_t color)
+{
+    const bool vertical = dir == '^' || dir == 'v';
+    const bool reverse = dir == '<' || dir == '^';
+    for (int i = 0; i < 5; ++i) {
+        const int a = reverse ? 4 - i : i;
+        const int radius = i == 2 ? 2 : i == 3 ? 1 : 0;
+        for (int offset = -radius; offset <= radius; ++offset) {
+            if (offset && abs(offset) != radius)
+                continue;
+            g->drawPixel(x + (vertical ? 2 + offset : a), y + 1 + (vertical ? a : 2 + offset), color);
+        }
+    }
+}
+
+// Font0 is six pixels wide. Each group starts with its key, then an optional action.
+void drawKeys(lgfx::LGFXBase *g, const char *groups, bool destructive = false)
+{
+    g->drawFastHLine(0, 123, 240, 0x3208);
+    g->setFont(&lgfx::fonts::Font0);
+    g->setTextSize(1);
+    int x = 4;
+    bool key = true;
+    for (const char *p = groups; *p; ++p) {
+        if (*p == '|') {
+            key = true;
+            x += 7;
+        } else if (*p == ' ' && key) {
+            key = false;
+            x += 3;
+        } else {
+            const char c = *p;
+            const uint16_t color = key ? (destructive && x < 34 ? 0xFBE0 : 0x07FF) : 0xFFFF;
+            if (key && (c == '<' || c == '>' || c == '^' || c == 'v')) {
+                drawArrow(g, x, 126, c, color);
+            } else {
+                g->setCursor(x, 126);
+                g->setTextColor(color);
+                g->write((uint8_t)c);
+            }
+            x += 6;
+        }
+    }
+}
+
+void focusRow(lgfx::LGFXBase *g, int y, int h, int width = 240)
+{
+    g->fillRect(0, y, width, h, 0x010B);
+    g->fillRect(0, y, 3, h, 0x07FF);
+}
+
+int rowMarkers(lgfx::LGFXBase *g, int y, bool fav, bool unread)
+{
+    int x = 6;
+    if (fav) {
+        static constexpr uint8_t star[] = {8, 8, 127, 62, 28, 54, 34};
+        for (int i = 0; i < 7; ++i)
+            for (int j = 0; j < 7; ++j)
+                if (star[i] & (1 << j))
+                    g->drawPixel(x + j, y + i, 0xFFE0);
+        x += 10;
+    }
+    if (unread) {
+        g->drawRect(x, y, 11, 8, 0xF800);
+        g->drawLine(x, y, x + 5, y + 4, 0xF800);
+        g->drawLine(x + 10, y, x + 5, y + 4, 0xF800);
+        x += 14;
+    }
+    return x;
+}
+
 // The node row (list and picker): proportional name on the left, then a compact
 // Font0 meta cluster in FIXED columns so rows line up — signal bars, hops (arrow,
 // not "h", so it can't be mistaken for the age), last-heard age, and role.
-void drawNodeRow(lgfx::LGFXBase *g, const meshtastic_NodeInfoLite *n, int y, bool self)
+void drawNodeRow(lgfx::LGFXBase *g, const meshtastic_NodeInfoLite *n, int y, bool self, bool dm = false)
 {
     const int rowH = 18, metaY = y + 5, cw = 6;
     const int xBars = 150;  // signal bars, left edge
@@ -2240,9 +2329,10 @@ void drawNodeRow(lgfx::LGFXBase *g, const meshtastic_NodeInfoLite *n, int y, boo
 
     char hbuf[6];
     if (n->has_hops_away)
-        snprintf(hbuf, sizeof(hbuf), "\x1a%u", (unsigned)n->hops_away); // 0x1A = right arrow
+        snprintf(hbuf, sizeof(hbuf), "%u", (unsigned)n->hops_away);
     else
-        strcpy(hbuf, "\x1a?");
+        strcpy(hbuf, "?");
+    drawArrow(g, xHopsR - ((int)strlen(hbuf) + 1) * cw, metaY, '>', 0x9CD3);
     g->setTextColor(0x9CD3); // light blue
     g->setCursor(xHopsR - (int)strlen(hbuf) * cw, metaY);
     g->print(hbuf);
@@ -2304,18 +2394,9 @@ void drawNodeRow(lgfx::LGFXBase *g, const meshtastic_NodeInfoLite *n, int y, boo
     g->setCursor(roleX, metaY);
     g->print(roleTag(n));
 
-    // envelope marker for a node with unread messages, before the name
-    int nameX = 4;
-    if (!self && hasUnreadFrom(n->num)) {
-        int ex = 4, ey = y + 5;
-        g->drawRect(ex, ey, 11, 8, 0xF800); // red envelope
-        g->drawLine(ex, ey, ex + 5, ey + 4, 0xF800);
-        g->drawLine(ex + 10, ey, ex + 5, ey + 4, 0xF800);
-        nameX = 18;
-    }
-
-    bool fav = isFav(n);
-    char nm[28];
+    const bool fav = isFav(n);
+    int nameX = rowMarkers(g, y + 5, fav, !self && hasUnreadFrom(n->num));
+    char nm[40];
     const char *name = nodeName(n);
     if (name[0])
         utf8CopyValid(nm, sizeof(nm), name);
@@ -2324,17 +2405,14 @@ void drawNodeRow(lgfx::LGFXBase *g, const meshtastic_NodeInfoLite *n, int y, boo
 
     g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
     g->setTextSize(1);
-    fitWidth(g, nm, xBars - 6 - nameX);
-    printLabel(g, nameX, y + 2, nm, fav ? 0xFFE0 : 0xFFFF); // favourite = yellow
-}
-
-void drawFooter(lgfx::LGFXBase *g, const char *hint, uint16_t color = 0x630c)
-{
-    g->setFont(&lgfx::fonts::Font0);
-    g->setTextSize(1);
-    g->setTextColor(color); // dim gray by default
-    g->setCursor(4, 126);
-    g->print(hint);
+    fitName(g, nm, sizeof(nm), xBars - (dm ? 23 : 6) - nameX);
+    printLabel(g, nameX, y + 2, nm, fav ? 0xFFE0 : 0xFFFF);
+    if (dm) {
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(0x07FF);
+        g->setCursor(131, metaY);
+        g->print("DM");
+    }
 }
 
 // Own battery as short text + colour ("87%", "USB" when there is no battery).
@@ -3298,6 +3376,11 @@ static SendResult sendTextPacket(uint32_t to, const char *text, int chIdx = 0, u
 // node itself, exactly how the phone app configures it. Arriving via the node's
 // own client API counts as local admin, so no session key or admin channel is
 // needed on the node side.
+static bool remoteReady()
+{
+    return g_linkState == BLE_CONNECTED && g_linkConfigDone && g_linkMyNode != 0;
+}
+
 static bool sendAdminToNode(const meshtastic_AdminMessage &adm)
 {
 #ifdef ADVUI_HIL
@@ -3305,7 +3388,7 @@ static bool sendAdminToNode(const meshtastic_AdminMessage &adm)
     (void)adm;
     return false;
 #else
-    if (!g_radioCompanion || g_linkState != BLE_CONNECTED || !g_linkMyNode)
+    if (!g_radioCompanion || !remoteReady())
         return false;
     meshtastic_ToRadio t = meshtastic_ToRadio_init_default;
     t.which_payload_variant = meshtastic_ToRadio_packet_tag;
@@ -3457,20 +3540,13 @@ void AdvUI::drawChannelRow(int chIdx, int y)
 {
     lgfx::LGFXBase *g = haveCanvas ? static_cast<lgfx::LGFXBase *>(&canvas) : static_cast<lgfx::LGFXBase *>(&display);
 
-    int nameX = 4;
-    if (hasUnreadChannel(chIdx)) {
-        int ex = 4, ey = y + 5;
-        g->drawRect(ex, ey, 11, 8, 0xF800);
-        g->drawLine(ex, ey, ex + 5, ey + 4, 0xF800);
-        g->drawLine(ex + 10, ey, ex + 5, ey + 4, 0xF800);
-        nameX = 18;
-    }
+    int nameX = rowMarkers(g, y + 5, chanFav(chIdx), hasUnreadChannel(chIdx));
     char nm[24];
     nm[0] = '#';
     utf8CopyValid(nm + 1, sizeof(nm) - 1, chanName(chIdx));
     g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
     g->setTextSize(1);
-    fitWidth(g, nm, 232 - nameX);
+    fitName(g, nm, sizeof(nm), 232 - nameX);
     printLabel(g, nameX, y + 2, nm, chanFav(chIdx) ? 0xFFE0 : 0x07FF);
 }
 
@@ -3493,18 +3569,65 @@ int AdvUI::firstUnreadIdx()
     return -1;
 }
 
-// Ring index of the back-th newest message in the open thread (0 = newest), or -1.
+bool AdvUI::inThread(uint32_t from, uint32_t to, uint8_t channel) const
+{
+    return selectedChannel >= 0 ? to == NODENUM_BROADCAST && channel == selectedChannel
+                                : to != NODENUM_BROADCAST && (from == selectedNum || to == selectedNum);
+}
+
 int AdvUI::matchedFromNewest(int back)
 {
-    bool isChan = selectedChannel >= 0;
-    int seen = 0;
-    for (int i = g_msgCount - 1; i >= 0; i--) {
-        int idx = i;
-        Msg &m = g_msgs[idx];
-        bool match = isChan ? (m.to == NODENUM_BROADCAST && m.ch == selectedChannel)
-                            : ((m.from == selectedNum || m.to == selectedNum) && m.to != NODENUM_BROADCAST);
-        if (match && seen++ == back)
+    for (int i = g_msgCount - 1; i >= 0; --i) {
+        const Msg &m = g_msgs[i];
+        if (inThread(m.from, m.to, m.ch) && back-- == 0)
+            return i;
+    }
+    return -1;
+}
+
+// Only the relative offset changes when a newer packet arrives or the ring compacts.
+bool AdvUI::selectMessage(int back)
+{
+    int idx = matchedFromNewest(back);
+    if (idx < 0)
+        return false;
+    if (reactSel < 0)
+        pickStart = back;
+    else
+        pickStart = std::max(0, back - std::max(0, reactSel - pickStart));
+    reactSel = back;
+    pickId = g_msgs[idx].id;
+    pickFrom = g_msgs[idx].from;
+    return true;
+}
+
+int AdvUI::resolveSelection()
+{
+    if (reactSel < 0)
+        return -1;
+    int back = 0;
+    for (int idx = g_msgCount - 1; idx >= 0; --idx) {
+        const Msg &m = g_msgs[idx];
+        if (!inThread(m.from, m.to, m.ch))
+            continue;
+        if (m.id == pickId && m.from == pickFrom && (pickId || back == reactSel)) {
+            reactSel = back;
             return idx;
+        }
+        ++back;
+    }
+    return -1;
+}
+
+int AdvUI::failedDM(uint32_t packetId)
+{
+    if (selectedChannel >= 0)
+        return -1;
+    const uint32_t me = myNodeNum();
+    for (int i = g_msgCount - 1; i >= 0; --i) {
+        const Msg &m = g_msgs[i];
+        if (m.from == me && m.to == selectedNum && m.id && m.status == MSG_FAILED && (!packetId || m.id == packetId))
+            return i;
     }
     return -1;
 }
@@ -3549,6 +3672,7 @@ void AdvUI::openEntry(int s)
     nodeReturn = (mode == MODE_PICKER) ? MODE_PICKER : MODE_NODES;
     chatScroll = 0;          // default: pinned to the newest message
     chatAnchorMsgIdx = -1;
+    retryId = 0;
     reactSel = -1;
     reactStrip = false;
     pendingReplyId = 0;
@@ -3627,8 +3751,10 @@ void AdvUI::deleteConversation(const Conv &c)
     if (!archiveChecked)
         memset(dropReacts, 0, sizeof(dropReacts)); // fail safe: uncertain metadata is never destroyed
     dropMarkedReactions(dropReacts);
-    if (saveMsgs())
+    const bool saved = saveMsgs();
+    if (saved)
         g_msgsDirty = false;
+    deleteFailed = !saved || !historyPurged;
 }
 
 // One node, favourited or not, wherever the user pressed the arrow. Both the chats
@@ -3702,6 +3828,9 @@ void AdvUI::favSelectedEntry(bool on)
 // keeping the most recent message of each, newest conversation first.
 void AdvUI::buildConversations()
 {
+    const bool preserve = confirmDel || (chatFocus && sel >= 0 && sel < convCount);
+    const Conv target = confirmDel ? pendingDelete : (preserve ? conv[sel] : Conv{});
+    chatLost = false;
     convCount = 0;
     uint32_t me = myNodeNum();
     for (int i = 0; i < g_msgCount; i++) {
@@ -3727,19 +3856,19 @@ void AdvUI::buildConversations()
         conv[found].order = i; // arrival order; higher = more recent
     }
     std::sort(conv, conv + convCount, [](const Conv &a, const Conv &b) { return a.order > b.order; });
-    if (confirmDel) {
-        bool found = false;
+    if (preserve) {
+        chatLost = true;
         for (int i = 0; i < convCount; i++) {
-            if (conv[i].isChan == pendingDelete.isChan &&
-                (pendingDelete.isChan ? conv[i].ch == pendingDelete.ch : conv[i].node == pendingDelete.node)) {
-                sel = i; // keep the highlighted row bound to the confirmation
-                found = true;
+            if (conv[i].isChan == target.isChan && (target.isChan ? conv[i].ch == target.ch : conv[i].node == target.node)) {
+                sel = i;
+                chatLost = false;
                 break;
             }
         }
-        if (!found)
-            confirmDel = false; // the target disappeared; never substitute a row
+        if (chatLost)
+            confirmDel = false;
     }
+    chatFocus = convCount > 0;
     if (sel >= convCount)
         sel = convCount ? convCount - 1 : 0;
     if (sel < 0)
@@ -3753,6 +3882,7 @@ void AdvUI::openConv(int i)
     nodeReturn = MODE_CHATS;
     chatScroll = 0;
     chatAnchorMsgIdx = -1;
+    retryId = 0;
     reactSel = -1;
     reactStrip = false;
     pendingReplyId = 0;
@@ -3787,8 +3917,17 @@ void AdvUI::drawChats()
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
     g->print("Chats");
-    if (g_radioCompanion)
-        drawBtGlyph(g, 40, 2, linkColor()); // companion link state at a glance
+    g->setTextColor(0x9CD3);
+    if (g_radioCompanion) {
+        drawBtGlyph(g, 40, 2, linkColor());
+        const auto state = g_linkState.load();
+        g->setCursor(54, 3);
+        g->print(state == BLE_CONNECTED ? (g_linkConfigDone ? "Ready" : "Syncing")
+                 : state == BLE_CONNECTING ? "Connecting" : state == BLE_PAIRING ? "Pairing" : "Offline");
+    } else {
+        g->setCursor(44, 3);
+        g->print("Hold Esc settings");
+    }
     int bw = drawBattery(g, 238, 3);
     int uc = unreadCount();
     if (uc > 0) {
@@ -3803,6 +3942,18 @@ void AdvUI::drawChats()
     }
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
+    if (deleteFailed) {
+        g->setTextColor(0xFBE0);
+        g->setCursor(6, 48);
+        g->print("Could not finish deleting this chat.");
+        g->setTextColor(0xFFFF);
+        g->setCursor(6, 68);
+        g->print("Some messages may remain on disk.");
+        drawKeys(g, "Esc chats");
+        if (haveCanvas)
+            pushFrame();
+        return;
+    }
     buildConversations();
     uint32_t me = myNodeNum();
     int32_t tzOff = g_utcOffsetMin * 60;
@@ -3816,14 +3967,14 @@ void AdvUI::drawChats()
         g->setFont(&lgfx::fonts::Font0);
         g->setTextColor(0x8410);
         g->setCursor(6, 70);
-        g->print("type a name to find a node");
-        drawFooter(g, "type find   Tab: all nodes");
+        g->print("Type a name to find a node.");
+        drawKeys(g, "Tab nodes|Type find");
         if (haveCanvas)
             pushFrame();
         return;
     }
 
-    const int top = 15, rowH = 26, maxRows = (124 - top) / rowH;
+    const int top = 14, rowH = 27, maxRows = 4;
     if (sel < scrollTop)
         scrollTop = sel;
     if (sel >= scrollTop + maxRows)
@@ -3831,6 +3982,7 @@ void AdvUI::drawChats()
     if (scrollTop < 0)
         scrollTop = 0;
 
+    bool selectedFav = false;
     int y = top;
     for (int r = 0; r < maxRows; r++) {
         int i = scrollTop + r;
@@ -3839,7 +3991,7 @@ void AdvUI::drawChats()
         Conv &c = conv[i];
         Msg &m = g_msgs[c.lastIdx];
         if (i == sel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945);
+            focusRow(g, y, rowH);
         bool unread = c.isChan ? hasUnreadChannel(c.ch) : hasUnreadFrom(c.node);
         bool fav;
         if (c.isChan) {
@@ -3856,14 +4008,9 @@ void AdvUI::drawChats()
                 fav = (!g_radioCompanion && nodeDB && nodeDB->isFavorite(c.node)) || favNodeLocal(c.node);
         }
 
-        int nameX = 6;
-        if (unread) { // red envelope before the name
-            int ex = 5, ey = y + 3;
-            g->drawRect(ex, ey, 11, 8, 0xF800);
-            g->drawLine(ex, ey, ex + 5, ey + 4, 0xF800);
-            g->drawLine(ex + 10, ey, ex + 5, ey + 4, 0xF800);
-            nameX = 20;
-        }
+        if (i == sel)
+            selectedFav = fav;
+        int nameX = rowMarkers(g, y + 3, fav, unread);
         // time (right, dim)
         char tb[8];
         msgTimePrefix(m.rxTime, tzOff, tb, sizeof(tb));
@@ -3893,8 +4040,39 @@ void AdvUI::drawChats()
         }
         g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
         g->setTextSize(1);
-        fitWidth(g, nm, 236 - nameX - (tw ? tw + 6 : 0));
-        printLabel(g, nameX, y, nm, fav ? 0xFFE0 : (c.isChan ? 0x07FF : 0xFFFF));
+        if (confirmDel && i == sel) {
+            g->fillScreen(0);
+            g->setFont(&lgfx::fonts::Font0);
+            g->setCursor(4, 3);
+            g->setTextColor(0xFBE0);
+            g->print("Delete chat?          Cardputer only");
+            g->drawFastHLine(0, 13, 240, 0x3208);
+            g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
+            fitName(g, nm, sizeof(nm), 228);
+            printLabel(g, 6, 23, nm, 0xFFFF);
+            g->setFont(&lgfx::fonts::Font0);
+            g->setTextColor(0x9CD3);
+            g->setCursor(6, 46);
+            if (c.isChan)
+                g->printf("Channel %u", (unsigned)c.ch);
+            else
+                g->printf("!%08x", (unsigned)c.node);
+            g->setCursor(6, 74);
+            g->setTextColor(0xFFFF);
+            g->print("Erase messages and local archive?");
+            g->setCursor(6, 110);
+            g->setTextColor(0x9CD3);
+            g->print("Other devices keep their copies.");
+            drawKeys(g, "Enter delete|Esc cancel", true);
+            if (haveCanvas)
+                pushFrame();
+            return;
+        }
+        fitName(g, nm, sizeof(nm), 236 - nameX - (tw ? tw + 6 : 0));
+        // Leave the bottom 16 pixels for accents, descenders and emoji in the preview.
+        if (!textNeedsUnicode(nm))
+            g->setTextSize(1, 0.75f);
+        printLabel(g, nameX, y - 1, nm, fav ? 0xFFE0 : (c.isChan ? 0x07FF : 0xFFFF));
         // preview (second line): "> " for our own last message, sender name for channel
         // messages (many senders), inline emoji, truncated
         char pv[80];
@@ -3911,19 +4089,19 @@ void AdvUI::drawChats()
         utf8Copy(pv + pfx, m.text, (int)sizeof(pv) - pfx - 1);
         g->setFont(&cyrFont);
         g->setTextSize(1);
-        while (pv[0] && lineWidthEmotes(g, pv) > 230) { // trim to fit, whole codepoints
-            int k = (int)strlen(pv) - 1;
-            while (k > 0 && ((unsigned char)pv[k] & 0xC0) == 0x80)
-                k--;
-            pv[k] = 0;
-        }
-        printLineEmotes(g, 6, y + 14, pv, 0x9CD3);
+        if (strlen(pv + pfx) < strlen(m.text) || lineWidthEmotes(g, pv) > 230)
+            appendEllipsis(g, pv, sizeof(pv), 230);
+        printLineEmotes(g, 6, y + 11, pv, m.from == me ? 0x07FF : 0x9CD3);
         y += rowH;
     }
-    if (confirmDel && sel < convCount)
-        drawFooter(g, "Delete this chat? Enter = yes   ESC = no", 0xF800); // red
-    else
-        drawFooter(g, "ENTER open  Del erase  Tab nodes");
+    if (convCount - scrollTop < maxRows) {
+        g->setFont(&lgfx::fonts::Font0);
+        drawArrow(g, 5, 112, selectedFav ? '>' : '<', 0x07FF);
+        g->setCursor(14, 112);
+        g->setTextColor(0x9CD3);
+        g->print(selectedFav ? "Remove from favorites" : "Add to favorites");
+    }
+    drawKeys(g, "Enter open|Tab nodes|Type find|Del erase");
 
     if (haveCanvas)
         pushFrame();
@@ -3976,9 +4154,9 @@ void AdvUI::drawNodeList()
     // "+" only in the fallback mode, when even the warm tier is pinned at its
     // capacity — the ledger's 24 h number is exact and needs no marker.
     if (day)
-        g->printf("%u nodes/24h", (unsigned)total);
+        g->printf("%u node%s/24h", (unsigned)total, total == 1 ? "" : "s");
     else
-        g->printf("%u%s nodes", (unsigned)total, total >= cap ? "+" : "");
+        g->printf("%u%s node%s", (unsigned)total, total >= cap ? "+" : "", total == 1 ? "" : "s");
 
     int bw = drawBattery(g, 238, 3);
 
@@ -4012,7 +4190,7 @@ void AdvUI::drawNodeList()
         if (idx >= listTotal)
             break;
         if (idx == sel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945); // cursor highlight
+            focusRow(g, y - 1, rowH); // cursor highlight
         if (idx < chanCount) {
             drawChannelRow(chanList[idx], y);
         } else {
@@ -4023,22 +4201,64 @@ void AdvUI::drawNodeList()
         y += rowH;
     }
 
-    drawFooter(g, "</>fav  ENTER open  type find  ESC/Tab chats");
+    drawListKeys(g, false);
 
     if (haveCanvas)
         pushFrame();
 }
 
-void AdvUI::rebuildFiltered()
+void AdvUI::drawListKeys(lgfx::LGFXBase *g, bool search)
+{
+    if (!chanCount && !filteredCount) {
+        g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
+        g->setTextColor(0xFFFF);
+        g->setCursor(6, 46);
+        g->print(search ? "No matches" : "No nodes yet");
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(0x9CD3);
+        g->setCursor(6, 72);
+        g->print(search ? "Try a shorter name." : "Waiting for node information.");
+        drawKeys(g, !search ? "Tab chats|Type find" : queryLen ? "Del one letter|Esc chats" : "Type find|Esc chats");
+        return;
+    }
+    const auto *node = sel < chanCount ? nullptr : nodeAt(filtered[sel - chanCount]);
+    const bool fav = sel < chanCount ? chanFav(chanList[sel]) : node && isFav(node);
+    if (search)
+        drawKeys(g, fav ? "Enter open|> unstar|Del edit|Esc chats" : "Enter open|< star|Del edit|Esc chats");
+    else
+        drawKeys(g, fav ? "Enter open|> unstar|Type find|Tab chats" : "Enter open|< star|Type find|Tab chats");
+}
+
+void AdvUI::rememberListRow()
+{
+    focusedChannel = sel < chanCount ? chanList[sel] : -1;
+    focusedNode = focusedChannel < 0 ? nodeNumAt(sel - chanCount) : 0;
+}
+
+bool AdvUI::rebuildFiltered()
 {
     const char *q = queryLen ? query : nullptr;
     chanCount = buildChannels(q);
     filteredCount = buildNodeList(filtered, kMaxFiltered, q);
+    const bool hadRow = focusedChannel >= 0 || focusedNode;
+    bool found = false;
+    if (hadRow) {
+        const int count = focusedChannel >= 0 ? chanCount : filteredCount;
+        for (int i = 0; i < count; ++i) {
+            if (focusedChannel >= 0 ? chanList[i] == focusedChannel : nodeNumAt(i) == focusedNode) {
+                sel = focusedChannel >= 0 ? i : chanCount + i;
+                found = true;
+                break;
+            }
+        }
+    }
     int total = chanCount + filteredCount;
     if (sel >= total)
         sel = total ? total - 1 : 0;
     if (sel < 0)
         sel = 0;
+    rememberListRow();
+    return !hadRow || found;
 }
 
 void AdvUI::drawPicker()
@@ -4057,7 +4277,7 @@ void AdvUI::drawPicker()
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
     uint32_t me = myNodeNum();
-    const int rowH = 18, top = 16, maxRows = (124 - top) / rowH;
+    const int rowH = 18, top = 15, maxRows = (124 - top) / rowH;
     int total = chanCount + filteredCount;
 
     // Keep the selection on screen.
@@ -4074,7 +4294,7 @@ void AdvUI::drawPicker()
         if (idx >= total)
             break;
         if (idx == sel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945); // selection highlight
+            focusRow(g, y - 1, rowH); // selection highlight
         if (idx < chanCount) {
             drawChannelRow(chanList[idx], y);
         } else {
@@ -4085,10 +4305,59 @@ void AdvUI::drawPicker()
         y += rowH;
     }
 
-    drawFooter(g, "up/dn  </>fav  ENTER open  ESC back");
+    drawListKeys(g, true);
 
     if (haveCanvas)
         pushFrame();
+}
+
+void AdvUI::drawRetry(lgfx::LGFXBase *g)
+{
+    const int idx = failedDM(retryId);
+    g->setFont(&lgfx::fonts::Font0);
+    g->setTextSize(1);
+    g->setTextColor(0xFBE0);
+    g->setCursor(4, 3);
+    g->print("Retry DM?");
+    g->drawFastHLine(0, 13, 240, 0x3208);
+    if (idx < 0) {
+        g->setCursor(6, 48);
+        g->print("No longer pending. Nothing resent.");
+        drawKeys(g, "Esc back");
+        return;
+    }
+    const Msg &m = g_msgs[idx];
+    const char *reason = m.err == 5 ? "No ACK" : errName(m.err, false);
+    g->setCursor(236 - g->textWidth(reason), 3);
+    g->print(reason);
+    char time[8];
+    msgTimePrefix(m.rxTime, g_utcOffsetMin * 60, time, sizeof(time));
+    g->setCursor(204, 27);
+    g->setTextColor(0x9CD3);
+    g->printf("%.5s", time[0] ? time : "--:--");
+    g->setCursor(6, 42);
+    g->printf("!%08x", (unsigned)selectedNum);
+    auto *node = nodeByNum(selectedNum);
+    char name[40];
+    utf8CopyValid(name, sizeof(name), node && nodeName(node)[0] ? nodeName(node) : "Direct message");
+    g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
+    fitName(g, name, sizeof(name), 190);
+    printLabel(g, 6, 21, name, 0xFFFF);
+    focusRow(g, 55, 22);
+    g->setFont(&cyrFont);
+    char preview[72];
+    utf8CopyValid(preview, sizeof(preview), m.text);
+    if (strlen(preview) < strlen(m.text) || lineWidthEmotes(g, preview) > 226)
+        appendEllipsis(g, preview, sizeof(preview), 226);
+    printLineEmotes(g, 7, 58, preview, 0xFFFF);
+    printLineEmotes(g, 6, 85, "May arrive twice.", 0xFBE0);
+    g->setFont(&lgfx::fonts::Font0);
+    g->setCursor(6, 111);
+    g->setTextColor(0x9CD3);
+    g->print("Check the time and recipient.");
+    drawKeys(g, "Enter resend|Esc cancel");
+    drawBattery(g, 238, 126);
+    retryShown = true;
 }
 
 void AdvUI::drawNode()
@@ -4101,6 +4370,17 @@ void AdvUI::drawNode()
     meshtastic_NodeInfoLite *node = !isChan ? nodeByNum(selectedNum) : nullptr;
     uint32_t me = myNodeNum();
 
+    if (retryId) {
+        drawRetry(g);
+        if (haveCanvas)
+            pushFrame();
+        return;
+    }
+    const int selected = resolveSelection();
+    const int retryIndex = failedDM();
+    int latestOut = -1;
+    int unseen = 0;
+
     // Read flags clear per message as its lines actually reach the screen (see
     // the render loop below) — leaving mid-thread keeps the rest unread.
 
@@ -4108,20 +4388,20 @@ void AdvUI::drawNode()
     if (isChan) {
         drawChannelRow(selectedChannel, 2);
     } else if (node) {
-        drawNodeRow(g, node, 2, false);
+        drawNodeRow(g, node, 2, false, true);
     } else {
         g->setFont(&lgfx::fonts::Font0);
         g->setTextSize(1);
         g->setTextColor(0x8410);
         g->setCursor(4, 6);
-        g->printf("!%08x  (left DB)", (unsigned)selectedNum);
+        g->printf("DM !%08x  (left DB)", (unsigned)selectedNum);
     }
     g->drawFastHLine(0, 21, 240, 0x39C7);
 
     // message thread (chronological, most recent at the bottom)
-    const int fy0 = 24, lh = 17;
-    int bottom = (mode == MODE_COMPOSE) ? ((pendingReplyId || sendFailure != SendFailure::NONE) ? 96 : 112) : 122;
-    int maxLines = (bottom - fy0) / lh;
+    const int fy0 = 23, lh = 16;
+    const int maxLines = mode == MODE_COMPOSE ? 5 - (pendingReplyId != 0) - (sendFailure != SendFailure::NONE)
+                                               : reactStrip ? 4 : 5;
     // One continuous timeline: the staged archive slice first, then the live
     // ring whenever the window touches the seam — scrolling slides the window,
     // it never swaps a "page" in front of the reader.
@@ -4134,22 +4414,20 @@ void AdvUI::drawNode()
     int mc = 0;
     int liveMc = 0; // live matches in the ring (whether rendered or not): scrollbar math
     for (int i = 0; i < g_msgCount; i++)
-        if (isChan ? (g_msgs[i].to == NODENUM_BROADCAST && g_msgs[i].ch == selectedChannel)
-                   : ((g_msgs[i].from == selectedNum || g_msgs[i].to == selectedNum) &&
-                      g_msgs[i].to != NODENUM_BROADCAST))
+        if (inThread(g_msgs[i].from, g_msgs[i].to, g_msgs[i].ch))
             liveMc++;
-    bool hasFailed = false; // any failed outgoing DM here -> offer ENTER resend
     for (int i = 0; i < histCount; i++)
         srcs[mc++] = {&g_arch[i], g_archReply[i], (int16_t)-1};
     if (histSeam) {
+        // End at the selected packet so newer text cannot evict it from the display ring.
+        const int hideNewest = selected < 0 ? 0 : reactSel;
         for (int i = 0; i < g_msgCount; i++) {
-            bool match = isChan ? (g_msgs[i].to == NODENUM_BROADCAST && g_msgs[i].ch == selectedChannel)
-                                : ((g_msgs[i].from == selectedNum || g_msgs[i].to == selectedNum) &&
-                                   g_msgs[i].to != NODENUM_BROADCAST);
-            if (match) {
+            if (inThread(g_msgs[i].from, g_msgs[i].to, g_msgs[i].ch)) {
                 srcs[mc++] = {&g_msgs[i], g_msgReply[i], (int16_t)i};
-                if (!isChan && g_msgs[i].from == me && g_msgs[i].status == MSG_FAILED)
-                    hasFailed = true;
+                if (g_msgs[i].from == me)
+                    latestOut = i;
+                if (mc - histCount >= liveMc - hideNewest)
+                    break;
             }
         }
     }
@@ -4186,8 +4464,7 @@ void AdvUI::drawNode()
         int anchorLine = -1;       // dl index of the first unread message's first line (on open)
         bool anchorDropped = false; // its lines got evicted: land at the top of what's left
         int anchorNewLine = -1;     // dl index where the view-anchor message starts this frame
-        int selMsgIdx = reactSel >= 0 ? matchedFromNewest(reactSel) : -1;
-        int selFirst = -1, selLast = -1; // dl range of the react-selected message
+        int selFirst = -1, selLast = -1; // selected lines in the display ring
         const int dlCapacity = (int)(sizeof(dl) / sizeof(dl[0]));
         auto lineAt = [&](int index) -> DLine & { return dl[(dlHead + index) % dlCapacity]; };
         auto pushLine = [&]() -> DLine & {
@@ -4214,7 +4491,7 @@ void AdvUI::drawNode()
             uint32_t replyId = srcs[i].rid;
             bool out = (m.from == me);
             bool failed = out && m.status == MSG_FAILED;
-            bool isSel = (selMsgIdx >= 0 && srcs[i].ringIdx >= 0 && srcs[i].ringIdx == selMsgIdx);
+            const bool isSel = selected >= 0 && srcs[i].ringIdx == selected;
             int wrapW = !out ? 232 : (failed ? 162 : 214); // reserve room for the marker
             char tpre[8];
             msgTimePrefix(m.rxTime, tzOff, tpre, sizeof(tpre)); // "HH:MM " before the arrow
@@ -4229,7 +4506,7 @@ void AdvUI::drawNode()
             } else {
                 snprintf(full, sizeof(full), "%s%s%s", tpre, out ? "> " : "< ", m.text);
             }
-            if (replyId) { // a reply: quote the original above it, if we still hold it
+            if (replyId && !isSel) { // while picking, highlight only the actual message
                 // Packet IDs are unique per sender, not globally. Search only
                 // backward in this already conversation-scoped timeline; a
                 // global ring/archive scan could quote another sender's packet
@@ -4266,11 +4543,6 @@ void AdvUI::drawNode()
                     d.last = false;
                     d.quote = true;
                     d.msgId = 0;
-                    if (isSel) {
-                        if (selFirst < 0)
-                            selFirst = dlCount - 1;
-                        selLast = dlCount - 1;
-                    }
                 }
             }
             if (chatAnchorMsgIdx >= 0 && srcs[i].ringIdx == chatAnchorMsgIdx)
@@ -4296,10 +4568,14 @@ void AdvUI::drawNode()
                     if (selFirst < 0)
                         selFirst = dlCount - 1;
                     selLast = dlCount - 1;
+                    if (*p && selLast - selFirst + 1 == maxLines) {
+                        appendEllipsis(g, d.text, sizeof(d.text), wrapW);
+                        break;
+                    }
                 }
                 first = false;
             } while (*p);
-            if (m.id && g_reactCount) { // tapbacks attached to this message, one dim line
+            if (!isSel && m.id && g_reactCount) { // tapbacks attached to this message, one dim line
                 char rl[38];
                 int rp = 0;
                 for (int r = 0; r < g_reactCount && rp < (int)sizeof(rl) - 14; r++) {
@@ -4323,8 +4599,6 @@ void AdvUI::drawNode()
                     d.last = false;
                     d.quote = false;
                     d.msgId = 0;
-                    if (isSel)
-                        selLast = dlCount - 1;
                 }
             }
         }
@@ -4332,32 +4606,6 @@ void AdvUI::drawNode()
         int maxScroll = dlCount > maxLines ? dlCount - maxLines : 0;
         bool jumpedNow = false;
         if (chatAnchorMsgIdx >= 0) { // first render after opening
-            // A short thread with only a handful of unread is effectively all on
-            // screen on open (even a wrapped 2-3-message channel is a few lines over
-            // the fold). Jumping to the first unread at the top would then strand the
-            // newest line just below the visible window, so it never gets "seen" and
-            // the channel stays unread until you scroll. Instead: pin to the newest
-            // and mark the whole thread read now. A genuine backlog (more unread than
-            // a screenful) still jumps to the first unread and clears as you read down.
-            int unread = 0;
-            for (int j = 0; j < g_msgCount; j++) {
-                const Msg &m = g_msgs[j];
-                bool match = isChan ? (m.to == NODENUM_BROADCAST && m.ch == selectedChannel)
-                                    : (m.from == selectedNum && m.to != NODENUM_BROADCAST);
-                if (match && !m.read)
-                    unread++;
-            }
-            if (unread > 0 && unread <= maxLines) { // not a backlog: mark the whole thread read
-                // on open — including any wrapped tail below the fold — so the badge clears
-                // without a keypress. The scroll is left to the normal jump-to-first-unread
-                // below, so opening doesn't yank the view down to the last message.
-                if (isChan)
-                    markReadChannel(selectedChannel);
-                else
-                    markReadFrom(selectedNum);
-                uiDirty = true; // the header/badge already drew as "unread" this frame — force
-                                // one more frame so it clears now, not on the next stray packet
-            }
             if (anchorLine >= 0 && anchorLine <= maxScroll)
                 chatScroll = maxScroll - anchorLine;
             else if (anchorDropped)
@@ -4385,23 +4633,14 @@ void AdvUI::drawNode()
         // read wholesale. Per-line marking below only clears what actually landed
         // on screen, and a message whose wrapped tail sits just past the last
         // drawn line stays unread forever — the reported "read all 32, 2 remain".
-        if (chatScroll == 0) {
+        if (chatScroll == 0 && reactSel < 0 && histSeam) {
             if (isChan)
                 markReadChannel(selectedChannel);
             else
                 markReadFrom(selectedNum);
         }
-        if (reactSel >= 0 && selFirst >= 0) { // keep the react-selected message in view
-            int vis0 = maxScroll - chatScroll;
-            if (selFirst < vis0)
-                chatScroll = maxScroll - selFirst;
-            else if (selLast >= vis0 + maxLines)
-                chatScroll = maxScroll - (selLast - maxLines + 1);
-            if (chatScroll > maxScroll)
-                chatScroll = maxScroll;
-            if (chatScroll < 0)
-                chatScroll = 0;
-        }
+        if (selected >= 0)
+            chatScroll = 0;
         int startL = maxScroll - chatScroll;
         lastDrawScroll = chatScroll;
         viewAnchorId = 0;
@@ -4425,9 +4664,10 @@ void AdvUI::drawNode()
             if (d.msgIdx >= 0 && !g_msgs[d.msgIdx].read) { // it's on screen now: that's "read"
                 g_msgs[d.msgIdx].read = true;
                 markMsgsDirty();
+                uiDirty = true; // refresh the envelope drawn before the message rows
             }
             if (selFirst >= 0 && i >= selFirst && i <= selLast)
-                g->fillRect(0, y - 1, 236, lh, 0x2945); // react-mode selection band
+                focusRow(g, y - 1, lh, 236); // react-mode selection band
             if (d.quote) { // the replied-to message: frame it so the reply reads as a reply
                 g->setFont(&cyrFont);
                 g->setTextSize(1);
@@ -4507,75 +4747,119 @@ void AdvUI::drawNode()
         }
     }
 
+    if (mode == MODE_NODE && (chatScroll > 0 || !histSeam)) {
+        for (int i = 0; i < g_msgCount; ++i) {
+            const Msg &m = g_msgs[i];
+            if (!m.read && inThread(m.from, m.to, m.ch))
+                ++unseen;
+        }
+    }
+
     if (mode == MODE_COMPOSE) {
         if (sendFailure != SendFailure::NONE) {
-            g->fillRect(0, 97, 240, 16, 0x0000);
-            char error[40];
-            snprintf(error, sizeof(error), "! %s", sendFailureText(sendFailure));
-            printLineEmotes(g, 4, 99, error, 0xF800);
-        } else if (pendingReplyId) { // replying: show what we're quoting above the input
-            g->fillRect(0, 97, 240, 16, 0x0000);
-            g->setFont(&cyrFont);
-            g->setTextSize(1);
-            char qb[44];
-            snprintf(qb, sizeof(qb), "| %s", replyPrev);
-            printLineEmotes(g, 4, 99, qb, 0x630C);
+            g->setFont(&lgfx::fonts::Font0);
+            g->setTextColor(0xFD20);
+            g->setCursor(5, pendingReplyId ? 74 : 90);
+            g->printf("%s. Draft kept.", sendFailureText(sendFailure));
         }
-        g->drawFastHLine(0, 114, 240, 0x39C7);
         g->setFont(&cyrFont);
         g->setTextSize(1);
-        char cbuf[210];
+        if (pendingReplyId) {
+            g->fillRect(0, 86, 3, 16, 0x07FF);
+            char quote[sizeof(replyPrev)];
+            utf8CopyValid(quote, sizeof(quote), replyPrev);
+            while (lineWidthEmotes(g, quote) > 226)
+                utf8TrimLast(quote);
+            printLineEmotes(g, 6, 86, quote, 0x9CD3);
+        }
+        g->drawFastHLine(0, 103, 240, 0x3208);
+        char cbuf[sizeof(msgBuf) + 1];
         snprintf(cbuf, sizeof(cbuf), "%s_", msgBuf);
-        const char *shown = cbuf; // drop leading tokens so the cursor stays visible
-        while (lineWidthEmotes(g, shown) > 212) { // leave room for the RU/EN badge
+        const char *shown = cbuf;
+        while (lineWidthEmotes(g, shown) > 212) {
             const graphics::Emote *em = nullptr;
             int el = emoteMatch(shown, &em);
             shown += el > 0 ? el : utf8Decode(shown).bytes;
         }
-        printLineEmotes(g, 4, 118, shown, 0xFFE0); // yellow, emoji inline
-        g->fillRect(216, 116, 24, 19, 0x0000); // input-mode badge (Fn+L toggles)
+        printLineEmotes(g, 4, 105, shown, 0xFFE0);
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(g_ruMode ? 0x07FF : 0x9CD3);
+        g->setCursor(220, 110);
+        g->print(g_ruMode ? "RU" : "EN");
+        drawKeys(g, !msgLen ? "Tab emoji|Fn+L lang|Fn+H keys|Esc back"
+                  : sendFailure != SendFailure::NONE ? "Enter retry|Fn+L lang|Fn+H keys|Esc drop"
+                                                     : "Enter send|Fn+L lang|Fn+H keys|Esc drop");
+    } else {
         g->setFont(&lgfx::fonts::Font0);
         g->setTextSize(1);
-        g->setTextColor(g_ruMode ? 0x07FF : 0x630C);
-        g->setCursor(220, 117);
-        g->print(g_ruMode ? "RU" : "EN");
-        g->setCursor(218, 126);
-        g->print("FnH");
-    } else {
-        if (reactStrip) { // quick-reaction strip over the bottom of the feed
-            const int sy = 88;
-            g->fillRect(8, sy, 224, 26, 0x0000);
-            g->drawRect(8, sy, 224, 26, 0x07FF);
-            for (int i = 0; i < 6; i++) {
-                int x = 20 + i * 35;
-                if (i == reactPick)
-                    g->fillRect(x - 5, sy + 3, 26, 20, 0x2945);
-                const graphics::Emote *em = nullptr;
-                if (emoteMatch(kQuickReacts[i], &em) > 0 && em)
-                    g->drawXBitmap(x, sy + 5, em->bitmap, em->width, em->height, 0xFFFF);
+        g->setCursor(5, 111);
+        g->setTextColor(0x9CD3);
+        if (reactSel >= 0 && selected < 0) {
+            g->print("Message no longer available.");
+            drawKeys(g, "Esc back");
+        } else if (selected >= 0) {
+            if (reactStrip) {
+                g->fillRect(0, 88, 240, 21, 0x010B);
+                for (int i = 0; i < 6; i++) {
+                    const graphics::Emote *em = nullptr;
+                    if (i == reactPick)
+                        g->fillRect(i * 40 + 7, 88, 26, 21, 0x07FF);
+                    if (emoteMatch(kQuickReacts[i], &em) > 0 && em)
+                        g->drawXBitmap(i * 40 + (40 - em->width) / 2, 88 + (21 - em->height) / 2,
+                                       em->bitmap, em->width, em->height, i == reactPick ? 0 : 0xFFFF);
+                }
             }
-        }
-        const char *hint;
-        char histHint[36];
-        if (histDepth > 0) { // the window reaches into the flash archive
-            snprintf(histHint, sizeof(histHint), "history %d/%d  dn newer  ESC", histDepth, histAvail);
-            hint = histHint;
-        } else if (reactStrip) {
-            hint = "</> pick  ENTER send  ESC";
-        } else if (reactSel >= 0) {
-            int smi = matchedFromNewest(reactSel); // old history has no packet id to reference
-            hint = (smi >= 0 && g_msgs[smi].id == 0) ? "old msg: no id  up/dn  ESC"
-                   : pickReply                       ? "up/dn msg  ENTER reply  ESC"
-                                                     : "up/dn msg  ENTER react  ESC";
-        } else if (sendFailure != SendFailure::NONE) {
-            hint = sendFailureText(sendFailure);
+            char time[8];
+            msgTimePrefix(g_msgs[selected].rxTime, g_utcOffsetMin * 60, time, sizeof(time));
+            g->setTextColor(0x07FF);
+            if (!pickId)
+                g->print("No packet ID.");
+            else
+                g->printf("%s %s", pickReply ? "Reply to" : "React to", time[0] ? time : "message");
+            if (reactSel > pickStart) {
+                g->setCursor(171, 111);
+                g->printf("+%d new", reactSel - pickStart);
+            }
+            drawKeys(g, !pickId ? "^v pick|Esc back" : reactStrip ? "<> pick|Enter send|Esc back"
+                      : pickReply ? "^v pick|Enter reply|Esc back" : "^v pick|Enter react|Esc back");
+        } else if (histDepth > 0 && !(histSeam && chatScroll == 0)) {
+            g->printf("History %d/%d", histDepth, histAvail);
+            if (unseen)
+                g->printf("  +%d new", unseen);
+            else
+                g->print("  Type goes live first");
+            drawKeys(g, "^v scroll|Enter live|Esc back");
         } else {
-            hint = hasFailed ? "ENTER resend  <reply  >react" : "type  Tab emoji  <reply  >react";
+            const int statusIdx = retryIndex >= 0 ? retryIndex : latestOut;
+            if (unseen) {
+                g->printf("+%d new  Down to read", unseen);
+            } else if (sendFailure != SendFailure::NONE) {
+                g->setTextColor(0xFD20);
+                g->printf("%s%s", sendFailureText(sendFailure), retryIndex >= 0 ? ". Enter review" : "");
+            } else if (statusIdx >= 0) {
+                const Msg &m = g_msgs[statusIdx];
+                char time[8];
+                msgTimePrefix(m.rxTime, g_utcOffsetMin * 60, time, sizeof(time));
+                const char *label = "Sent (no ACK)";
+                uint16_t color = 0x9CD3;
+                if (m.status == MSG_FAILED) {
+                    label = m.err != 5 ? errName(m.err, isChan) : isChan ? "No relay heard" : "No ACK";
+                    color = 0xFD20;
+                } else if (m.status == MSG_DELIVERED) {
+                    label = isChan ? "Relay heard" : "Delivered to node";
+                    color = 0x07E0;
+                } else if (m.status == MSG_SENDING) {
+                    label = isChan ? "Waiting for relay" : "Waiting for ACK";
+                    color = 0xFFE0;
+                }
+                g->setTextColor(color);
+                g->printf("%s%s%s", time, label, retryIndex >= 0 ? "   Enter review retry" : "");
+            }
+            drawKeys(g, liveMc ? "Type|Tab emoji|< reply|> react|Esc" : "Type message|Tab emoji|Esc back");
         }
-        drawFooter(g, hint);
         char bb[10];
         uint16_t bc;
-        batteryText(bb, sizeof(bb), bc); // own battery at the right of the footer
+        batteryText(bb, sizeof(bb), bc);
         g->setTextColor(bc);
         g->setCursor(238 - g->textWidth(bb), 126);
         g->print(bb);
@@ -4593,6 +4877,44 @@ const char *visibleFieldTail(lgfx::LGFXBase *g, const char *s, bool unicode, int
     return s;
 }
 
+// Keep the target visible through the last keypress that applies a setting.
+static const char *remoteWaitHint()
+{
+    return g_linkState == BLE_CONNECTED ? "Syncing node...|Esc back" : "Node offline|Esc back";
+}
+
+static bool radioPicker(int target)
+{
+    return target == 0 || target == 1 || (target >= 5 && target <= 8);
+}
+
+static void drawTarget(lgfx::LGFXBase *g, bool remote)
+{
+    g->setFont(&lgfx::fonts::Font0);
+    g->setTextSize(1);
+    char label[24] = "Cardputer";
+    if (remote) {
+        const uint32_t node = g_linkMyNode.load();
+        if (node)
+            snprintf(label, sizeof(label), "BLE !%08x", (unsigned)node);
+        else
+            strcpy(label, "BLE node");
+    }
+    g->setCursor(236 - g->textWidth(label), 3);
+    g->setTextColor(remote ? 0xFFE0 : 0x9CD3);
+    g->print(label);
+}
+
+bool AdvUI::sameRadioText() const
+{
+    return (editTarget == 2 || editTarget == 3) && strcmp(nameBuf, initialRadioText) == 0;
+}
+
+bool AdvUI::sameRadioPick() const
+{
+    return (radioPicker(pickTarget) || pickTarget == 9) && pickSel == pickOriginal;
+}
+
 void AdvUI::drawSetName()
 {
     lgfx::LGFXBase *g = haveCanvas ? static_cast<lgfx::LGFXBase *>(&canvas) : static_cast<lgfx::LGFXBase *>(&display);
@@ -4603,7 +4925,9 @@ void AdvUI::drawSetName()
     g->setTextSize(1);
     g->setTextColor(0x07FF); // cyan
     g->setCursor(4, 3);
-    g->print(editTitle(editTarget));
+    g->print(editTarget == 4 ? "Set clock (HH:MM)" : editTitle(editTarget));
+    const bool remote = g_radioCompanion && editTarget < 4;
+    drawTarget(g, remote);
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
     const bool unicodeField = editTarget == 0 || editTarget == 1 || editTarget == 3;
@@ -4629,7 +4953,16 @@ void AdvUI::drawSetName()
     g->setCursor(6, 74);
     g->printf("%u / %u", (unsigned)nameLen, editMax(editTarget));
 
-    drawFooter(g, editTarget == 2 ? "blank = auto   ENTER save" : "ENTER save  ESC cancel  Fn+H keys");
+    if (editTarget == 2) {
+        g->setCursor(6, 96);
+        g->print("Leave blank for auto frequency.");
+    }
+    const bool reboot = editTarget == 2 || (editTarget == 3 && !remote);
+    drawKeys(g, remote && !remoteReady() ? remoteWaitHint()
+                : sameRadioText() ? "Enter keep|Esc cancel"
+                : reboot && remote ? "Enter reboot node|Esc cancel"
+                : reboot ? "Enter save + reboot|Esc cancel" : editTarget >= 20 ? "Enter apply|Esc cancel"
+                : unicodeField ? "Enter save|Esc cancel|Fn+H keys" : "Enter save|Esc cancel");
 
     if (haveCanvas)
         pushFrame();
@@ -4639,7 +4972,11 @@ void AdvUI::drawSetName()
 // path AdminModule::handleSetOwner takes, but driven from our UI.
 bool AdvUI::applyName()
 {
-    if (editTarget >= 20) { // WiFi / MQTT text field -> config/moduleConfig; saved on net-page exit
+    if (editTarget >= 20) { // Saved on network page exit.
+        int page, index;
+        netTextDecode(editTarget, page, index);
+        if (!strcmp(netGetText(page, index), nameBuf))
+            return false;
         netSetText(editTarget, nameBuf);
         netDirty = true;
         return false;
@@ -4824,7 +5161,7 @@ void AdvUI::drawAbout(lgfx::LGFXBase *g)
     g->setFont(&lgfx::fonts::Font0);
     g->setTextSize(1);
 
-    int y = 20;
+    int y = 16;
     g->setTextColor(0xFFE0); // yellow
     g->setCursor(4, y);
     g->print("Meshtastic ADV");
@@ -4866,7 +5203,7 @@ void AdvUI::drawAbout(lgfx::LGFXBase *g)
     g->print("meshtastic-adv");
 
     g->setTextColor(0x4208); // dim: a credit, not a message for the user
-    g->setCursor(4, 122);
+    g->setCursor(4, 114);
     g->print("Font: GNU Unifont (OFL / GPL+FE)");
 }
 
@@ -4888,14 +5225,16 @@ void AdvUI::drawSettings()
     if (setSection < 0) { // app version, right-aligned on the header of the top menu
         const char *ver = ADVUI_VERSION;
         g->setTextColor(0x8410); // gray
-        g->setCursor(236 - (int)strlen(ver) * 6, 3);
-        g->print(ver);
+        g->setCursor(236 - ((int)strlen(ver) + 10) * 6, 3);
+        g->printf("Cardputer %s", ver);
+    } else if (setSection != 3) {
+        drawTarget(g, g_radioCompanion && setSection < 2);
     }
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
     if (setSection == 3) { // About is a page, not a list of editable rows
         drawAbout(g);
-        drawFooter(g, "ESC back");
+        drawKeys(g, "Esc back");
         if (haveCanvas)
             pushFrame();
         return;
@@ -5044,9 +5383,9 @@ void AdvUI::drawSettings()
             break;
         int y = top + r * rowH;
         if (i == setSel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945); // selection highlight
+            focusRow(g, y - 1, rowH); // selection highlight
 
-        g->setFont(&lgfx::fonts::FreeSansBold9pt7b); // same size as the contact list
+        g->setFont(&cyrFont);
         g->setTextSize(1);
         g->setTextColor(0xFFFF);
         g->setCursor(6, y + 1);
@@ -5059,7 +5398,8 @@ void AdvUI::drawSettings()
         printLabel(g, 236 - labelWidth(g, vbuf), y + 1, vbuf, 0x9CD3);
     }
 
-    drawFooter(g, setSection < 0 ? "up/dn   ENTER open   ESC back" : "up/dn   ENTER edit   ESC sections");
+    const bool waiting = g_radioCompanion && (setSection == 0 || setSection == 1) && !remoteReady();
+    drawKeys(g, waiting ? remoteWaitHint() : setSection < 0 ? "^v move|Enter open|Esc nodes" : "^v move|Enter edit|Esc settings");
 
     if (haveCanvas)
         pushFrame();
@@ -5076,7 +5416,16 @@ void AdvUI::drawNetPage()
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
     g->print(netPage == 0 ? "WiFi" : "MQTT");
-    if (netPage == 1) {
+    if (netDirty) {
+        g->setTextColor(0xFFE0);
+        g->setCursor(116, 3);
+        g->print("Cardputer / changed");
+    } else if (netPage == 0) {
+        drawTarget(g, false);
+    } else {
+        g->setTextColor(0x9CD3);
+        g->setCursor(44, 3);
+        g->print("Cardputer");
         // Live connection state in the header: a user staring at correct-looking
         // settings can't otherwise tell "connected" from "still trying" (field
         // question). isConnectedDirectly() is the broker link itself.
@@ -5119,7 +5468,7 @@ void AdvUI::drawNetPage()
 
     const NetField *f = netFields(netPage);
     int cnt = netFieldCount(netPage);
-    const int rowH = 15, top = 15, maxRows = (124 - top) / rowH;
+    const int rowH = 15, top = 15, maxRows = netDirty ? 6 : 7;
     if (netSel < netScroll)
         netScroll = netSel;
     if (netSel >= netScroll + maxRows)
@@ -5133,8 +5482,8 @@ void AdvUI::drawNetPage()
             break;
         int y = top + r * rowH;
         if (i == netSel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945);
-        g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
+            focusRow(g, y - 1, rowH);
+        g->setFont(&cyrFont);
         g->setTextSize(1);
         g->setTextColor(0xFFFF);
         g->setCursor(6, y + 1);
@@ -5171,7 +5520,7 @@ void AdvUI::drawNetPage()
     // this shows what the radio is actually doing right now — so a wrong network or a
     // 5 GHz SSID reads as "AP not found" on the device instead of just silently not
     // connecting (which is exactly how it used to fail with no on-device feedback).
-    if (netPage == 0 && netGetBool(0, 0)) {
+    if (netPage == 0 && !netDirty && netGetBool(0, 0)) {
         int sy = top + 3 * rowH + 8; // just below the 3 WiFi fields
         g->drawFastHLine(0, sy - 6, 240, 0x39C7);
         g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
@@ -5187,12 +5536,6 @@ void AdvUI::drawNetPage()
             col = 0x07E0;
             strcpy(st, "connected");
             connected = true;
-        } else if (netDirty) {
-            // Edits on this page aren't live until ESC saves + reboots — the radio
-            // still runs the old config, so a WiFi.status() readout here would be
-            // misleading (it reads "connecting" while nothing is actually happening).
-            col = 0xFFE0; // yellow
-            strcpy(st, "ESC to apply");
         } else {
             int ws = WiFi.status();
             uint8_t rsn = getWifiDisconnectReason();
@@ -5233,7 +5576,28 @@ void AdvUI::drawNetPage()
     }
 #endif
 
-    drawFooter(g, netDirty ? "ENTER edit   ESC save+reboot" : "ENTER edit   ESC back");
+    if (netPage == 0) {
+        if (netDirty) {
+            g->setFont(&cyrFont);
+            printLineEmotes(g, 6, 72, netGetBool(0, 0) ? "WiFi will be on." : "WiFi will turn off.", 0xFBE0);
+            printLineEmotes(g, 6, 90, "Esc saves and restarts.", 0xFFE0);
+        }
+        if (!netDirty || netGetBool(0, 0)) {
+            g->setFont(&lgfx::fonts::Font0);
+            g->setTextColor(0xFD20);
+            g->setCursor(5, 111);
+            g->print("WiFi on disables Bluetooth.");
+        }
+    } else if (netDirty) {
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(0xFFE0);
+        g->setCursor(5, 110);
+        g->print("Esc saves and restarts Cardputer.");
+    }
+    if (f[netSel].isBool)
+        drawKeys(g, netDirty ? "Enter toggle|Esc save + reboot" : "Enter toggle|Esc back");
+    else
+        drawKeys(g, netDirty ? "Enter edit|Esc save + reboot" : "Enter edit|Esc back");
 
     if (haveCanvas)
         pushFrame();
@@ -5252,57 +5616,61 @@ void AdvUI::drawBleScan()
     g->setTextSize(1);
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
-    g->print("Find node");
-    g->setTextColor(scanning ? 0xFFE0 : 0x8410);
+    if (bleSel >= scanCount)
+        bleSel = scanCount ? scanCount - 1 : 0;
+    g->print(scanning ? "BLE scanning..." : "BLE scan");
     char st[20];
-    if (scanning)
-        strcpy(st, "scanning...");
-    else
-        snprintf(st, sizeof(st), "%d found", scanCount);
+    snprintf(st, sizeof(st), "%d / %d", scanCount ? bleSel + 1 : 0, scanCount);
     g->setCursor(238 - g->textWidth(st), 3);
     g->print(st);
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
-    if (bleSel >= scanCount)
-        bleSel = scanCount ? scanCount - 1 : 0;
+    displayedAddr[0] = 0;
     const int rowH = 18, top = 15;
     if (scanCount == 0) {
         g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
         g->setTextColor(0x630C);
         g->setCursor(6, 50);
-        g->print(g_bleUnsupported ? "Companion image needed" : scanning ? "Listening..." : "No nodes found");
+        g->print(g_bleUnsupported ? "BLE unavailable" : scanning ? "Listening..." : "No nodes found");
         g->setFont(&lgfx::fonts::Font0);
         g->setTextColor(0x8410);
         g->setCursor(6, 70);
-        g->print(g_bleUnsupported ? "flash the companion firmware from the installer"
+        g->print(g_bleUnsupported ? "Install a build with BLE support."
                                   : "node powered + BT on, phone app closed");
     }
-    for (int i = 0; i < scanCount && i < 5; i++) {
-        int y = top + i * rowH;
+    constexpr int visible = 5;
+    const int first = bleSel >= visible ? bleSel - visible + 1 : 0;
+    for (int i = first; i < scanCount && i < first + visible; i++) {
+        int y = top + (i - first) * rowH;
         if (i == bleSel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945);
+            focusRow(g, y - 1, rowH);
         g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
         g->setTextSize(1);
         char nm[24];
         utf8CopyValid(nm, sizeof(nm), hits[i].name[0] ? hits[i].name : hits[i].addr);
-        fitWidth(g, nm, 180);
+        fitName(g, nm, sizeof(nm), 174);
         bool saved = g_peerAddr[0] && !strcmp(g_peerAddr, hits[i].addr);
         printLabel(g, 6, y + 1, nm, saved ? 0xFFE0 : 0xFFFF); // the saved peer shows yellow
         char rb[10];
-        snprintf(rb, sizeof(rb), "%ddB", hits[i].rssi);
+        snprintf(rb, sizeof(rb), "%d dBm", hits[i].rssi);
         g->setFont(&lgfx::fonts::Font0);
         g->setTextColor(hits[i].rssi > -70 ? 0x07E0 : 0x8410);
         g->setCursor(236 - g->textWidth(rb), y + 5);
         g->print(rb);
     }
 
-    if (bleSavedMs && Throttle::isWithinTimespanMs(bleSavedMs, 4000)) {
+    if (scanCount) {
+        const auto &hit = hits[bleSel];
+        snprintf(displayedAddr, sizeof(displayedAddr), "%s", hit.addr);
+        displayedType = hit.type;
         g->setFont(&lgfx::fonts::Font0);
-        g->setTextColor(0x07E0);
-        g->setCursor(4, 108);
-        g->printf("saved: %s  (link lands in A3)", g_peerName);
+        g->setTextColor(0x9CD3);
+        g->setCursor(4, 112);
+        g->printf("Selected  %s", displayedAddr);
+        drawKeys(g, "^v|Enter link|R scan|Esc settings");
+    } else {
+        drawKeys(g, "R rescan|Esc settings");
     }
-    drawFooter(g, "up/dn  ENTER connect  R rescan  ESC");
 
     if (haveCanvas)
         pushFrame();
@@ -5318,28 +5686,30 @@ void AdvUI::drawBlePin()
     g->setTextSize(1);
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
-    g->printf("Pairing with %s", g_peerName);
+    g->print("BLE pairing");
+    if (g_peerAddr[0]) {
+        g->setCursor(131, 3);
+        g->print(g_peerAddr);
+    }
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
     g->setTextColor(0x8410);
-    g->setCursor(24, 34);
-    g->print("enter the PIN shown on the node");
-
+    char peer[26];
+    utf8CopyValid(peer, sizeof(peer), g_peerName[0] ? g_peerName : g_peerAddr);
     g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
-    g->setTextSize(2);
-    g->setTextColor(0xFFFF);
-    char shown[16];
-    snprintf(shown, sizeof(shown), "%s_", pinBuf);
-    g->setCursor((240 - g->textWidth(shown)) / 2, 58);
-    g->print(shown);
-    g->setTextSize(1);
-
+    fitWidth(g, peer, 228);
+    printLabel(g, 6, 25, peer, 0xFFFF);
     g->setFont(&lgfx::fonts::Font0);
-    g->setTextColor(0x630C);
-    g->setCursor(30, 96);
-    g->print("node has no screen? try 123456");
-
-    drawFooter(g, "digits  ENTER ok  ESC cancel");
+    g->setTextSize(2);
+    g->setTextColor(0x07FF);
+    g->setCursor(54, 60);
+    for (int i = 0; i < 6; ++i)
+        g->print(i < pinLen ? "* " : "_ ");
+    g->setTextSize(1);
+    g->setCursor(6, 108);
+    g->setTextColor(0x9CD3);
+    g->print("Use the six-digit PIN from your node.");
+    drawKeys(g, pinLen == 6 ? "Del edit|Enter submit|Esc cancel" : pinLen ? "Del edit|Esc cancel" : "Esc cancel");
 
     if (haveCanvas)
         pushFrame();
@@ -5376,7 +5746,7 @@ void AdvUI::drawBtPin()
     g->print(pin);
     g->setTextSize(1);
 
-    drawFooter(g, "ESC hide");
+    drawKeys(g, "Esc hide");
 
     if (haveCanvas)
         pushFrame();
@@ -5402,6 +5772,10 @@ void AdvUI::drawBleLink()
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
     g->print("Companion link");
+    if (g_peerAddr[0]) {
+        g->setCursor(131, 3);
+        g->print(g_peerAddr);
+    }
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
     g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
@@ -5410,7 +5784,7 @@ void AdvUI::drawBleLink()
     g->setCursor(6, 24);
     char nm[26];
     utf8CopyValid(nm, sizeof(nm), g_peerName[0] ? g_peerName : g_peerAddr);
-    fitWidth(g, nm, 228);
+    fitName(g, nm, sizeof(nm), 228);
     printLabel(g, 6, 24, nm, 0xFFFF);
 
     const char *st;
@@ -5418,10 +5792,14 @@ void AdvUI::drawBleLink()
     switch (linkState) {
     case BLE_CONNECTING: st = "connecting..."; sc = 0xFFE0; break;
     case BLE_PAIRING:    st = "pairing: PIN on the node"; sc = 0xFFE0; break;
-    case BLE_CONNECTED:  st = "connected"; sc = 0x07E0; break;
-    case BLE_FAILED:     st = linkError[0] ? linkError : "failed"; sc = 0xF800; break;
+    case BLE_CONNECTED:
+        st = configDone ? "Ready" : "Syncing...";
+        sc = configDone ? 0x07E0 : 0xFFE0;
+        break;
+    case BLE_FAILED:     st = "Disconnected"; sc = 0xFD20; break;
     default:             st = "idle"; sc = 0x8410; break;
     }
+    g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
     g->setCursor(6, 48);
     g->setTextColor(sc);
     g->print(st);
@@ -5436,20 +5814,30 @@ void AdvUI::drawBleLink()
     }
     if (linkRssi) {
         g->setCursor(130, 72);
-        g->printf("link: %ddB", linkRssi);
+        g->printf("link: %d dBm", linkRssi);
     }
     if (linkNodeBatt >= 0) {
         g->setCursor(130, 84);
         g->printf("node batt: %d%%", linkNodeBatt);
     }
+    g->setCursor(6, 97);
+    g->print("Cardputer");
+    drawBattery(g, 106, 97);
+    g->setFont(&lgfx::fonts::Font0);
+    g->setTextColor(0x9CD3);
+    const bool busy = linkState == BLE_CONNECTING || linkState == BLE_PAIRING;
+    g->setCursor(5, 110);
     if (linkState == BLE_CONNECTED && configDone) {
         g->setTextColor(0x07E0);
-        g->setCursor(6, 102);
-        g->printf("link OK - %d nodes synced", nodeCount);
+        g->printf("%d nodes synced. Esc opens chats.", nodeCount);
+    } else if (linkState == BLE_FAILED || linkState == BLE_IDLE) {
+        g->setTextColor(0xFD20);
+        g->printf("%s%.24s", g_peerAddr[0] ? "Auto retry. " : "", linkError);
+    } else {
+        g->print("Chats open after sync.");
     }
-
-    drawFooter(g, linkState == BLE_FAILED ? "auto-retry  R now  F forget  ESC"
-                                          : "R reconnect  F forget  ESC scan");
+    drawKeys(g, busy ? "Esc chats" : linkState == BLE_FAILED ? "R retry now|F forget|Esc chats"
+                                                              : "R reconnect|F forget|Esc chats");
 
     if (haveCanvas)
         pushFrame();
@@ -5470,9 +5858,12 @@ void AdvUI::drawPickList()
     g->setTextColor(0x07FF); // cyan
     g->setCursor(4, 3);
     g->print(pl.title);
+    const bool radioParam = radioPicker(pickTarget);
+    const bool onboarding = firstRegion && pickTarget == 0;
+    drawTarget(g, radioParam && g_radioCompanion);
     g->drawFastHLine(0, 13, 240, 0x39C7);
 
-    const int rowH = 18, top = 15, maxRows = (124 - top) / rowH;
+    const int rowH = 18, top = 15, maxRows = onboarding ? 5 : 6;
     if (pickSel < pickScroll)
         pickScroll = pickSel;
     if (pickSel >= pickScroll + maxRows)
@@ -5486,7 +5877,7 @@ void AdvUI::drawPickList()
         if (i >= cnt)
             break;
         if (i == pickSel)
-            g->fillRect(0, y - 1, 240, rowH, 0x2945);
+            focusRow(g, y - 1, rowH);
         g->setFont(&lgfx::fonts::FreeSansBold9pt7b);
         g->setTextSize(1);
         g->setTextColor(0xFFFF);
@@ -5503,17 +5894,46 @@ void AdvUI::drawPickList()
         g->setTextSize(1);
         g->setTextColor(0xFFE0); // amber
         g->setCursor(6, y + 4);
-        g->print("No font partition: this install");
+        g->print("No font partition on this device.");
         g->setCursor(6, y + 14);
-        g->print("came from M5Launcher. Reflash via");
+        g->print("Use the SD font or reinstall via");
         g->setCursor(6, y + 24);
         g->setTextColor(0x07E0); // green: the recommended path
-        g->print("M5Burner / web installer for full");
+        g->print("M5Burner or the web installer");
         g->setCursor(6, y + 34);
-        g->print("Unicode without the RAM cost.");
+        g->print("to free the SD font buffer.");
     }
 
-    drawFooter(g, "up/dn   ENTER select   ESC back");
+    if (pickTarget == 3) {
+        const bool companion = kRadioOpts[pickSel].value == 1;
+        const bool switching = companion != g_radioCompanion;
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(0x9CD3);
+        g->setCursor(6, 70);
+        g->print(companion ? "Close the phone app on that node." : "Power off before fitting Cap LoRa.");
+        g->setCursor(6, 85);
+        g->print(companion ? "Use the node's BLE PIN." : "Attach antenna before power.");
+        g->setCursor(6, 110);
+        g->setTextColor(switching ? 0xFBE0 : 0x9CD3);
+        g->print(switching ? "Switching restarts Cardputer." : "Current mode. No restart.");
+        drawKeys(g, switching ? "^v move|Enter save + reboot|Esc back"
+                    : companion ? "^v move|Enter link|Esc back" : "^v move|Enter keep|Esc back");
+    } else if (onboarding) {
+        g->setFont(&lgfx::fonts::Font0);
+        g->setTextColor(0x9CD3);
+        g->setCursor(6, 110);
+        g->print("Using a BLE node? Esc > Radio");
+        drawKeys(g, sameRadioPick() ? "^v move|Enter keep|Esc settings" : "^v|Enter save + reboot|Esc settings");
+    } else if (radioParam && g_radioCompanion && !remoteReady()) {
+        drawKeys(g, remoteWaitHint());
+    } else if (sameRadioPick()) {
+        drawKeys(g, "^v move|Enter keep|Esc back");
+    } else if (radioParam && g_radioCompanion) {
+        drawKeys(g, "^v move|Enter reboot node|Esc back");
+    } else {
+        drawKeys(g, radioParam || pickTarget == 9 ? "^v move|Enter save + reboot|Esc back"
+                                                   : "^v move|Enter select|Esc back");
+    }
 
     if (haveCanvas)
         pushFrame();
@@ -5530,10 +5950,18 @@ void AdvUI::drawReboot()
     const char *t1 = "Applying settings";
     g->setCursor((240 - g->textWidth(t1)) / 2, 50);
     g->print(t1);
-    g->setTextColor(0x8410);
-    const char *t2 = "rebooting...";
+    g->setTextColor(0x9CD3);
+    const char *t2 = "Restarting Cardputer";
     g->setCursor((240 - g->textWidth(t2)) / 2, 74);
     g->print(t2);
+    if (g_radioCompanion) {
+        g->setFont(&lgfx::fonts::Font0);
+        g->setCursor(6, 108);
+        if (g_peerAddr[0])
+            g->printf("Next: connect to %s", g_peerAddr);
+        else
+            g->print("Next: find your BLE node.");
+    }
 
     if (haveCanvas)
         pushFrame();
@@ -5556,13 +5984,13 @@ void AdvUI::drawEmoji()
     for (int i = 0; i < kEmojiCount; i++) {
         int x = (i % cols) * cellW, y = top + (i / cols) * cellH;
         if (i == emojiSel)
-            g->fillRect(x + 1, y, cellW - 2, cellH, 0x2945); // selection highlight
+            g->fillRect(x + 1, y, cellW - 2, cellH, 0x07FF);
         const graphics::Emote *em = nullptr;
         if (emoteMatch(kEmojiPalette[i], &em) > 0 && em)
             g->drawXBitmap(x + (cellW - em->width) / 2, y + (cellH - em->height) / 2, em->bitmap, em->width, em->height,
-                           0xFFFF);
+                           i == emojiSel ? 0 : 0xFFFF);
     }
-    drawFooter(g, "arrows  ENTER insert  ESC back");
+    drawKeys(g, "^v<> move|Enter insert|Esc back");
 
     if (haveCanvas)
         pushFrame();
@@ -5629,11 +6057,14 @@ void AdvUI::hilState()
     for (const unsigned char *p = (const unsigned char *)m.text; *p; p++)
         textFnv = (textFnv ^ *p) * 16777619U;
     Serial.printf("@@LAST v=2 incoming=%u sending=%u delivered=%u failed=%u sent=%u id=%08x from=%08x to=%08x "
-                  "ch=%u status=%u err=%u reply=%08x tx_reply=%08x read=%u text_len=%u text_fnv=%08x\n",
+                  "ch=%u status=%u err=%u reply=%08x tx_reply=%08x read=%u text_len=%u text_fnv=%08x "
+                  "retry=%08x shown=%u picked=%08x strip=%u draft_reply=%08x\n",
                   statuses[MSG_IN], statuses[MSG_SENDING], statuses[MSG_DELIVERED], statuses[MSG_FAILED],
                   statuses[MSG_SENT], (unsigned)m.id, (unsigned)m.from, (unsigned)m.to, (unsigned)m.ch,
                   (unsigned)m.status, (unsigned)m.err, (unsigned)(last >= 0 ? g_msgReply[last] : 0),
-                  (unsigned)g_hilLastTxReply, m.read ? 1U : 0U, (unsigned)strlen(m.text), (unsigned)textFnv);
+                  (unsigned)g_hilLastTxReply, m.read ? 1U : 0U, (unsigned)strlen(m.text), (unsigned)textFnv,
+                  (unsigned)retryId, retryId && retryShown ? 1U : 0U,
+                  reactSel >= 0 ? (unsigned)pickId : 0U, reactStrip ? 1U : 0U, (unsigned)pendingReplyId);
 
     CompNode comp = {};
     const int compNodes = g_compNodeCount.load();
@@ -5741,6 +6172,9 @@ void AdvUI::hilFrameDigest()
 void AdvUI::hilHome()
 {
     histExit();
+    chatFocus = false;
+    focusedNode = 0;
+    focusedChannel = -1;
     mode = MODE_CHATS;
     query[0] = 0;
     queryLen = 0;
@@ -5753,6 +6187,7 @@ void AdvUI::hilHome()
     g_hilLastTxReply = 0;
     pendingLat = 0;
     pendingReplyId = 0;
+    retryId = 0;
     reactSel = -1;
     reactStrip = false;
     confirmDel = false;
@@ -5795,6 +6230,8 @@ void AdvUI::hilSeedFavouriteNodes()
         }
     }
     mode = MODE_NODES;
+    focusedNode = 0;
+    focusedChannel = -1;
     query[0] = 0;
     queryLen = 0;
     sel = 0;
@@ -5805,6 +6242,7 @@ void AdvUI::hilSeedFavouriteNodes()
             sel = chanCount + i;
             break;
         }
+    rememberListRow();
     uiDirty = true;
     Serial.printf("@@FSEED v=1 ok=%u target=%08x selected=%08x filtered=%d\n",
                   nodeDB && nodeNumAt(sel - chanCount) == target ? 1U : 0U, (unsigned)target,
@@ -6042,6 +6480,8 @@ void AdvUI::runDemoDump()
     screenshot("splash");
 
     mode = MODE_NODES;
+    focusedNode = 0;
+    focusedChannel = -1;
     sel = 0;
     scrollTop = 0;
     rebuildFiltered();
@@ -6073,17 +6513,20 @@ void AdvUI::runDemoDump()
     drawNode();
     screenshot("chat");
 
-    reactSel = 1; // react mode: strip open on the Cyrillic message
+    pickReply = false;
+    selectMessage(1); // react mode: strip open on the Cyrillic message
     reactStrip = true;
     reactPick = 0;
     drawNode();
     screenshot("react");
+    retryId = 0;
     reactSel = -1;
     reactStrip = false;
     pendingReplyId = 0;
 
     sel = 0;
     scrollTop = 0;
+    chatFocus = false;
     mode = MODE_CHATS;
     drawChats();
     screenshot("chats");
@@ -6112,6 +6555,17 @@ void AdvUI::runDemoDump()
     mode = MODE_PICKLIST;
     drawPickList();
     screenshot("utc");
+    pickTarget = 3;
+    pickScroll = 0;
+    pickSel = 1;
+    drawPickList();
+    screenshot("radio");
+    pickTarget = 0;
+    firstRegion = true;
+    pickOriginal = pickSel = pickScroll = 0;
+    drawPickList();
+    screenshot("region");
+    firstRegion = false;
 
     // WiFi / MQTT pages use view-only fixtures. Never mutate the engine's live
     // config: its network threads run concurrently and a save from another
@@ -6120,9 +6574,16 @@ void AdvUI::runDemoDump()
     netSel = 0;
     netScroll = 0;
     netPage = 0;
+    netDirty = false;
     drawNetPage();
     g_demoNetActive = false;
     screenshot("wifi");
+    g_demoNetActive = true;
+    netDirty = true;
+    drawNetPage();
+    g_demoNetActive = false;
+    screenshot("wifisave");
+    netDirty = false;
     g_demoNetActive = true;
     netPage = 1;
     drawNetPage();
@@ -6182,7 +6643,8 @@ void AdvUI::runDemoDump()
     screenshot("stress");
 
     // Companion screens (sample link state; these globals only matter in companion mode)
-    BleScanHit demoHits[3] = {};
+    g_peerAddr[0] = 0;
+    BleScanHit demoHits[kMaxScanHits] = {};
     snprintf(demoHits[0].name, sizeof(demoHits[0].name), "Heltec-V3 mesh");
     snprintf(demoHits[0].addr, sizeof(demoHits[0].addr), "a1:b2:c3:d4:e5:f6");
     demoHits[0].rssi = -52;
@@ -6197,7 +6659,26 @@ void AdvUI::runDemoDump()
     mode = MODE_BLESCAN;
     drawBleScan();
     screenshot("bscan");
+    const char *names[] = {"River", "Hilltop", "Juniper", "Ore trail", "Juniper"};
+    static_assert(kMaxScanHits == 3 + sizeof(names) / sizeof(names[0]), "extend the BLE scan fixture");
+    for (int i = 3; i < kMaxScanHits; ++i) {
+        snprintf(demoHits[i].name, sizeof(demoHits[i].name), "%s", names[i - 3]);
+        snprintf(demoHits[i].addr, sizeof(demoHits[i].addr), "02:00:00:00:12:%02x", i + 1);
+        demoHits[i].rssi = -58 - i;
+    }
+    bleSetScanSnapshot(demoHits, kMaxScanHits, false);
+    for (int i = 1; i < kMaxScanHits; ++i) {
+        handleKey((char)0xb6);
+        if (i < 5)
+            continue;
+        drawBleScan();
+        screenshot(i == 5 ? "ble6" : i == 6 ? "ble7" : "ble8");
+    }
+    bleSetScanSnapshot(nullptr, 0, false);
+    drawBleScan();
+    screenshot("bleempty");
 
+    snprintf(g_peerAddr, sizeof(g_peerAddr), "a1:b2:c3:d4:e5:f6");
     snprintf(g_peerName, sizeof(g_peerName), "Heltec-V3 mesh");
     snprintf(pinBuf, sizeof(pinBuf), "6579");
     pinLen = 4;
@@ -6215,12 +6696,90 @@ void AdvUI::runDemoDump()
     mode = MODE_BLELINK;
     drawBleLink();
     screenshot("blink");
+    g_linkConfigDone = false;
+    drawBleLink();
+    screenshot("sync");
     g_linkState = BLE_IDLE;
     g_linkConfigDone = false;
     bleSetScanSnapshot(nullptr, 0, false);
     g_peerName[0] = 0;
+    g_peerAddr[0] = 0;
     pinLen = 0;
     pinBuf[0] = 0;
+
+    // Private regression captures use the same synthetic sender as the public story.
+    beginDemoIdentity();
+    me = myNodeNum();
+    peer = kDemoPeer;
+    g_msgCount = g_reactCount = g_reactNext = 0;
+    histExit();
+    g_utcOffsetMin = 0;
+    g_radioCompanion = false;
+    selectedChannel = -1;
+    selectedNum = peer;
+    sendFailure = SendFailure::NONE;
+    chatScroll = 0;
+    mode = MODE_NODE;
+    addMsg(me, peer, 0, t - 1200, false, "Meet at gate?", 30, MSG_SENDING);
+    ackMsg(30, MSG_FAILED, 5);
+    addMsg(me, peer, 0, t + 60, false, "On my way", 31, MSG_DELIVERED);
+    addMsg(peer, me, 0, t + 120, false, "Copy. See you there", 32, MSG_IN);
+    handleKey(0x0d);
+    drawNode();
+    screenshot("retry");
+    handleKey(0x1b);
+    handleKey((char)0xb7);
+    handleKey(0x0d);
+    addMsg(peer, me, 0, t + 180, true, "Are you here?", 33, MSG_IN);
+    drawNode();
+    screenshot("arrived");
+    addMsg(peer, me, 0, t + 240, false,
+           "North gate closed. Please use the south entrance and wait for us by the bridge. "
+           "Keep the channel clear until the group arrives.", 34, MSG_IN);
+    selectMessage(0);
+    drawNode();
+    screenshot("longpick");
+    g_msgCount--; // return to the same conversation for the draft capture
+    selectMessage(1);
+    handleKey(0x1b);
+    handleKey(0x1b);
+    handleKey((char)0xb4);
+    handleKey((char)0xb5);
+    handleKey(0x0d);
+    snprintf(msgBuf, sizeof(msgBuf), "Да, вижу свет");
+    msgLen = strlen(msgBuf);
+    g_ruMode = true;
+    sendFailure = SendFailure::QUEUE_FULL;
+    drawNode();
+    screenshot("draft");
+    pendingReplyId = 0;
+    msgLen = 0;
+    msgBuf[0] = 0;
+    chatFocus = false;
+    mode = MODE_CHATS;
+    sel = scrollTop = 0;
+    handleKey(0x08);
+    drawChats();
+    screenshot("erase");
+    confirmDel = false;
+    g_msgCount = 0;
+    addMsg(peer, me, 0, t, true, "Рядом у реки \U0001F642", 41, MSG_IN);
+    for (uint32_t i = 1; i < 4; ++i)
+        addMsg(0xBEE00 + i, me, 0, t + i * 60, true, "Long preview for a full list of chats", 41 + i, MSG_IN);
+    chatFocus = false;
+    sel = 3;
+    drawChats();
+    screenshot("full");
+    mode = MODE_PICKER;
+    strcpy(query, "zzzzzzzzzzzzzz");
+    queryLen = strlen(query);
+    sel = scrollTop = 0;
+    focusedNode = 0;
+    focusedChannel = -1;
+    drawPicker();
+    screenshot("nomatch");
+    query[0] = 0;
+    queryLen = 0;
 
     mode = MODE_INPUTHELP;
     inputHelpPage = 0;
@@ -6254,6 +6813,7 @@ void AdvUI::runDemoDump()
 
     sel = 0;
     scrollTop = 0;
+    chatFocus = false;
     mode = MODE_CHATS;
     drawChats();
     screenshot("a01"); // home: the DM on top with an unread envelope
@@ -6310,13 +6870,15 @@ void AdvUI::runDemoDump()
     drawNode();
     screenshot("a11"); // their reply arrives
 
-    reactSel = 0;
+    pickReply = false;
+    selectMessage(0);
     reactStrip = true;
     reactPick = 5; // fire
     drawNode();
     screenshot("a12");
 
     addReaction(17, me, "\U0001F525", peer);
+    retryId = 0;
     reactSel = -1;
     reactStrip = false;
     drawNode();
@@ -6358,6 +6920,7 @@ void AdvUI::runDemoDump()
 
     sel = 0;
     scrollTop = 0;
+    chatFocus = false;
     mode = MODE_CHATS;
     drawChats();
     screenshot("a19"); // updated preview, no unread badge
@@ -6435,6 +6998,9 @@ void AdvUI::applyLoRa(int target, int value)
 void AdvUI::openSetting(int item)
 {
     pendingLat = 0;
+    firstRegion = false;
+    if (item < 10 && g_radioCompanion && !remoteReady())
+        return;
     if (item == 21) {
         openInputHelp();
         return;
@@ -6453,7 +7019,7 @@ void AdvUI::openSetting(int item)
             return false;
         }
         pickTarget = target;
-        pickSel = index;
+        pickOriginal = pickSel = index;
         pickScroll = 0;
         mode = MODE_PICKLIST;
         return true;
@@ -6482,6 +7048,8 @@ void AdvUI::openSetting(int item)
         if (g_radioCompanion && !compLoraValid)
             return;
         openPick(1, (int)(g_radioCompanion ? compLora.modem_preset : config.lora.modem_preset));
+        if (!(g_radioCompanion ? compLora.use_preset : config.lora.use_preset))
+            pickOriginal = -1;
     } else if (item == 4) { // Frequency (MHz)
         if (g_radioCompanion && !compLoraValid)
             return;
@@ -6492,6 +7060,7 @@ void AdvUI::openSetting(int item)
         else
             nameBuf[0] = 0;
         nameLen = strlen(nameBuf);
+        utf8CopyValid(initialRadioText, sizeof(initialRadioText), nameBuf);
         nameReturn = MODE_SETTINGS;
         mode = MODE_SETNAME;
     } else if (item == 5) { // Channel name
@@ -6502,6 +7071,7 @@ void AdvUI::openSetting(int item)
                 sizeof(nameBuf));
         nameBuf[sizeof(nameBuf) - 1] = 0;
         nameLen = strlen(nameBuf);
+        utf8CopyValid(initialRadioText, sizeof(initialRadioText), nameBuf);
         nameReturn = MODE_SETTINGS;
         mode = MODE_SETNAME;
     } else if (item == 6) { // Role
@@ -6579,15 +7149,21 @@ void AdvUI::drawInputHelp()
     g->setTextSize(1);
     g->setTextColor(0x07FF);
     g->setCursor(4, 3);
-    g->printf("RU keys %u/2    Fn+L RU/EN", (unsigned)inputHelpPage + 1);
+    g->printf("RU keys %u/2                Shift CAPS", (unsigned)inputHelpPage + 1);
     g->drawFastHLine(0, 13, 240, 0x39C7);
     g->setFont(&cyrFont);
     g->setTextColor(0xFFFF);
     for (unsigned i = 0; i < 18; ++i) {
         g->setCursor(4 + (i % 3) * 80, 17 + (i / 3) * 17);
-        g->print(kTranslitHelp[inputHelpPage][i]);
+        const char *entry = kTranslitHelp[inputHelpPage][i];
+        g->setTextColor(0x9CD3);
+        while (*entry && *entry != ':')
+            g->write((uint8_t)*entry++);
+        g->setTextColor(0xFFFF);
+        if (*entry)
+            g->print(entry);
     }
-    drawFooter(g, "<> page  ESC back  Shift=CAPS");
+    drawKeys(g, "<> page|Esc back");
     if (haveCanvas)
         pushFrame();
 }
@@ -6620,7 +7196,9 @@ void AdvUI::handleKey(char ch)
         return;
     }
 
-    if (c == AdvKeyboard::kLongEsc) { // long-press ESC opens settings from anywhere
+    if (c == AdvKeyboard::kLongEsc && (mode == MODE_NETPAGE || (mode == MODE_SETNAME && nameReturn == MODE_NETPAGE))) {
+        esc = true; // don't lose the pending network restart by jumping to the root menu
+    } else if (c == AdvKeyboard::kLongEsc) {
         confirmDel = false;
         setSel = 0;
         setScroll = 0;
@@ -6637,6 +7215,12 @@ void AdvUI::handleKey(char ch)
         return;
     }
 
+    if (mode == MODE_SETNAME && editTarget < 4 && !esc && g_radioCompanion && !remoteReady())
+        return;
+    if (mode == MODE_SETNAME && enter && sameRadioText()) {
+        mode = nameReturn;
+        return;
+    }
     if (mode == MODE_SETNAME) {
         unsigned maxLen = editMax(editTarget);
         if (maxLen > sizeof(nameBuf) - 1) // never write past the shared editor buffer
@@ -6718,7 +7302,7 @@ void AdvUI::handleKey(char ch)
                 case 3: openSetting(12); break; // MQTT
                 case 5: openSetting(14); break; // Radio
                 }
-            } else {
+            } else if (listCount > 0) {
                 openSetting(items[setSel]);
             }
         }
@@ -6774,7 +7358,7 @@ void AdvUI::handleKey(char ch)
             if (bleScanHit(bleSel + 1, &next))
                 bleSel++;
         } else if (enter) {
-            if (haveHit) { // remember the node and connect to it
+            if (haveHit && displayedAddr[0] && displayedType == hit.type && !strcmp(displayedAddr, hit.addr)) {
                 snprintf(g_peerAddr, sizeof(g_peerAddr), "%s", hit.addr);
                 snprintf(g_peerName, sizeof(g_peerName), "%s", hit.name[0] ? hit.name : hit.addr);
                 g_peerType = hit.type;
@@ -6784,6 +7368,8 @@ void AdvUI::handleKey(char ch)
                 mode = MODE_BLELINK;
             }
         } else if (c == 'r' || c == 'R') {
+            bleSel = 0;
+            displayedAddr[0] = 0;
             bleScanStart();
         }
         return;
@@ -6794,7 +7380,7 @@ void AdvUI::handleKey(char ch)
             bleCancelPin();
             mode = MODE_BLELINK;
         } else if (enter) {
-            if (pinLen) {
+            if (pinLen == 6) {
                 bleSubmitPin((uint32_t)strtoul(pinBuf, nullptr, 10));
                 mode = MODE_BLELINK;
             }
@@ -6812,6 +7398,7 @@ void AdvUI::handleKey(char ch)
         if (esc) { // just a status page now: leave it, the link stays up
             sel = 0;
             scrollTop = 0;
+            chatFocus = false;
             mode = MODE_CHATS;
         } else if (c == 'r' || c == 'R') {
             if (g_linkState != BLE_CONNECTING && g_linkState != BLE_PAIRING) {
@@ -6829,6 +7416,7 @@ void AdvUI::handleKey(char ch)
             persistRadioCfg();
             bleSel = 0;
             mode = MODE_BLESCAN;
+            displayedAddr[0] = 0;
             bleScanStart();
         }
         return;
@@ -6845,7 +7433,11 @@ void AdvUI::handleKey(char ch)
             if (pickSel < cnt - 1)
                 pickSel++;
         } else if (enter) {
-            if (pickTarget == 10) { // node-list sort: applied live, own tiny file
+            if (radioPicker(pickTarget) && g_radioCompanion && !remoteReady())
+                return;
+            if (sameRadioPick()) {
+                mode = MODE_SETTINGS;
+            } else if (pickTarget == 10) { // node-list sort: applied live, own tiny file
                 g_nodeSort = (uint8_t)kSortOpts[pickSel].value;
                 persistUiCfg();
                 mode = MODE_SETTINGS;
@@ -6903,6 +7495,7 @@ void AdvUI::handleKey(char ch)
                     } else {
                         bleSel = 0;
                         mode = MODE_BLESCAN;
+                        displayedAddr[0] = 0;
                         bleScanStart();
                     }
                 } else {
@@ -6929,6 +7522,36 @@ void AdvUI::handleKey(char ch)
     if (mode == MODE_REBOOT)
         return; // rebooting shortly; ignore input
 
+    if (mode == MODE_NODE && retryId) {
+        if (esc || bksp) {
+            retryId = 0;
+        } else if (enter && retryShown) {
+            // A late ACK or eviction cancels this particular retry, even if another DM failed.
+            const int idx = failedDM(retryId);
+            retryId = 0;
+            if (idx >= 0) { // resend the newest failed DM in place after confirmation
+                Msg &m = g_msgs[idx];
+                SendResult result = sendTextPacket(selectedNum, m.text, 0, g_msgReply[idx]);
+                sendFailure = result.failure;
+                if (result.failure == SendFailure::NONE) {
+                    m.id = result.id;
+                    m.status = MSG_SENDING;
+                    m.err = 0;
+                    const uint32_t now = getTime(false);
+                    m.rxTime = validStoredEpoch(now) ? now : millis() / 1000 + 1;
+                    markMsgsDirty();
+                }
+            }
+        }
+        return;
+    }
+
+    if (mode == MODE_NODE && reactSel >= 0 && resolveSelection() < 0) {
+        reactStrip = false;
+        reactSel = -1;
+        return;
+    }
+
     if (mode == MODE_NODE && reactStrip) { // quick-reaction strip is open
         if (esc) {
             reactStrip = false;
@@ -6952,11 +7575,10 @@ void AdvUI::handleKey(char ch)
         if (esc) {
             reactSel = -1;
         } else if (up) {
-            if (matchedFromNewest(reactSel + 1) >= 0)
-                reactSel++; // older
+            selectMessage(reactSel + 1);
         } else if (down) {
             if (reactSel > 0)
-                reactSel--;
+                selectMessage(reactSel - 1);
             else
                 reactSel = -1; // stepping past the newest exits react mode
         } else if (enter) {
@@ -7017,28 +7639,14 @@ void AdvUI::handleKey(char ch)
         } else if (histDepth > 0 && !(histSeam && chatScroll == 0)) {
             histExit(); // deep in history: an action key returns to the live view first
         } else if (right || left) { // pick a message: RIGHT = react, LEFT = reply
-            if (matchedFromNewest(0) >= 0) {
-                reactSel = 0;
+            if (selectMessage(0))
                 pickReply = left;
-            }
-        } else if (enter && selectedChannel < 0) { // resend the newest failed DM in place
-            uint32_t me = myNodeNum();
-            for (int i = g_msgCount - 1; i >= 0; i--) {
-                int idx = i;
-                Msg &m = g_msgs[idx];
-                if (m.from == me && m.to == selectedNum && m.status == MSG_FAILED) {
-                    SendResult result = sendTextPacket(selectedNum, m.text, 0, g_msgReply[idx]);
-                    sendFailure = result.failure;
-                    if (result.failure == SendFailure::NONE) {
-                        m.id = result.id; // the new ACK will find it by this id
-                        m.status = MSG_SENDING;
-                        m.err = 0;
-                        const uint32_t now = getTime(false);
-                        m.rxTime = validStoredEpoch(now) ? now : millis() / 1000 + 1;
-                        markMsgsDirty();
-                    }
-                    break;
-                }
+        } else if (enter && selectedChannel < 0) {
+            int idx = failedDM();
+            if (idx >= 0) {
+                retryId = g_msgs[idx].id;
+                retryShown = false;
+                sendFailure = SendFailure::NONE;
             }
         } else if (tab) {
             sendFailure = SendFailure::NONE;
@@ -7138,7 +7746,14 @@ void AdvUI::handleKey(char ch)
 
     // Home: recent conversations. Typing opens node search; Tab switches to all nodes.
     if (mode == MODE_CHATS) {
+        if (deleteFailed) {
+            if (c == 0x1b)
+                deleteFailed = false;
+            return;
+        }
         buildConversations();
+        if (chatLost && (enter || left || right || bksp))
+            return; // the new row has not been shown yet
         if (bksp) { // Del arms the delete confirmation
             if (!confirmDel && sel >= 0 && sel < convCount) {
                 pendingDelete = conv[sel];
@@ -7146,9 +7761,10 @@ void AdvUI::handleKey(char ch)
             }
             return;
         }
-        if (confirmDel) { // pending delete: Enter confirms, any other key cancels
+        if (confirmDel) { // A held Del must never confirm the action.
             if (enter) {
                 deleteConversation(pendingDelete);
+                chatFocus = false;
                 confirmDel = false;
                 buildConversations();
                 if (sel >= convCount)
@@ -7189,12 +7805,16 @@ void AdvUI::handleKey(char ch)
         }
         if (tab) {
             mode = MODE_NODES;
+            focusedNode = 0;
+            focusedChannel = -1;
             sel = 0;
             scrollTop = 0;
             return;
         }
         if (!printable)
             return;
+        focusedNode = 0;
+        focusedChannel = -1;
         mode = MODE_PICKER; // a printable char: search all nodes
         queryLen = 0;
         query[0] = 0;
@@ -7205,9 +7825,11 @@ void AdvUI::handleKey(char ch)
 
     // Home node list: navigable directly (cursor + scroll); typing opens the filter.
     if (mode == MODE_NODES) {
-        rebuildFiltered();
+        if (!rebuildFiltered() && (enter || left || right))
+            return;
         int total = chanCount + filteredCount;
         if (esc || tab) { // back to the chats home
+            chatFocus = false;
             mode = MODE_CHATS;
             sel = 0;
             scrollTop = 0;
@@ -7216,11 +7838,13 @@ void AdvUI::handleKey(char ch)
         if (up) {
             if (sel > 0)
                 sel--;
+            rememberListRow();
             return;
         }
         if (down) {
             if (sel < total - 1)
                 sel++;
+            rememberListRow();
             return;
         }
         if (enter) {
@@ -7238,6 +7862,8 @@ void AdvUI::handleKey(char ch)
         mode = MODE_PICKER;
         queryLen = 0;
         query[0] = 0;
+        focusedNode = 0;
+        focusedChannel = -1;
         sel = 0;
         scrollTop = 0;
         // fall through to MODE_PICKER handling
@@ -7245,25 +7871,31 @@ void AdvUI::handleKey(char ch)
 
     // MODE_PICKER
     if (esc) {
+        chatFocus = false;
         mode = MODE_CHATS;
         queryLen = 0;
         query[0] = 0;
+        focusedNode = 0;
+        focusedChannel = -1;
         sel = 0;
         scrollTop = 0;
         return;
     }
 
-    rebuildFiltered();
+    if (!rebuildFiltered() && (enter || left || right))
+        return;
     int total = chanCount + filteredCount;
 
     if (up) {
         if (sel > 0)
             sel--;
+        rememberListRow();
         return;
     }
     if (down) {
         if (sel < total - 1)
             sel++;
+        rememberListRow();
         return;
     }
     if (enter) {
@@ -7278,6 +7910,8 @@ void AdvUI::handleKey(char ch)
     if (bksp) {
         if (queryLen)
             query[--queryLen] = 0;
+        focusedNode = 0;
+        focusedChannel = -1;
         sel = 0;
         scrollTop = 0;
         return;
@@ -7285,6 +7919,8 @@ void AdvUI::handleKey(char ch)
     if (printable && queryLen < sizeof(query) - 1) {
         query[queryLen++] = c;
         query[queryLen] = 0;
+        focusedNode = 0;
+        focusedChannel = -1;
         sel = 0;
         scrollTop = 0;
     }
@@ -7676,8 +8312,9 @@ int32_t AdvUI::runOnce()
     if (splashDone && !regionPrompted) {
         regionPrompted = true;
         if (!g_radioCompanion && config.lora.region == meshtastic_Config_LoRaConfig_RegionCode_UNSET) {
+            firstRegion = true;
             pickTarget = 0;
-            pickSel = 0;
+            pickOriginal = pickSel = 0;
             pickScroll = 0;
             mode = MODE_PICKLIST;
         }
@@ -7695,6 +8332,7 @@ int32_t AdvUI::runOnce()
         } else {
             bleAttemptClear();
             mode = MODE_BLESCAN;
+            displayedAddr[0] = 0;
             bleScanStart();
         }
     }
@@ -7716,6 +8354,7 @@ int32_t AdvUI::runOnce()
             linkJumped = true;
             sel = 0;
             scrollTop = 0;
+            chatFocus = false;
             mode = MODE_CHATS;
         }
     }

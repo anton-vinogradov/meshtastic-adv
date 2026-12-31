@@ -38,7 +38,8 @@ using namespace advui;
 #include <strings.h>
 #include <vector>
 constexpr uint32_t NODENUM_BROADCAST = 0xffffffff;
-struct Msg { uint32_t from, to; uint8_t ch; };
+struct Msg { uint32_t from, to; uint8_t ch; uint32_t id = 0; int status = 0; };
+constexpr int MSG_FAILED = 3;
 Msg g_msgs[32]; int g_msgCount = 0;
 uint32_t myNodeNum() { return 1; }
 bool g_radioCompanion = false, g_nameShort = false, g_ruMode = false, g_uiCfgPortable = false;
@@ -102,7 +103,17 @@ struct AdvKeyboard {
 class AdvUI {
 public:
     enum Mode { MODE_CHATS, MODE_NODES, MODE_PICKER, MODE_SETNAME, MODE_SETTINGS, MODE_COMPOSE, MODE_NODE, MODE_EMOJI,
-                MODE_INPUTHELP, MODE_REBOOT, MODE_BTPIN, MODE_BLEPIN, MODE_BLESCAN };
+                MODE_INPUTHELP, MODE_REBOOT, MODE_BTPIN, MODE_BLEPIN, MODE_BLESCAN, MODE_BLELINK };
+    int bleSel = 0, pinLen = 0, setSel = 0, setSection = -1, setScroll = 0, openedItem = -1;
+    int pickTarget = 0, pickOriginal = 0, pickSel = 0;
+    uint8_t displayedType = 0;
+    char displayedAddr[18]{}, pinBuf[8]{}, initialRadioText[12]{};
+    bool bleAttemptArmed = false;
+    bool sameRadioText() const;
+    bool sameRadioPick() const;
+    void openSetting(int item) { openedItem = item; }
+    void handleSettingsKey(unsigned char);
+    void handleBleKey(unsigned char);
     Mode inputHelpReturn = MODE_CHATS;
     uint8_t inputHelpPage = 0;
     void openInputHelp();
@@ -122,7 +133,10 @@ public:
     Conv conv[kMaxConv]{};
     int convCount = 0, sel = 0, scrollTop = 0, queryLen = 0;
     char query[24]{};
-    bool confirmDel = false;
+    bool chatFocus = false, chatLost = false;
+    uint32_t focusedNode = 0;
+    int focusedChannel = -1;
+    bool deleteFailed = false, confirmDel = false;
     Conv pendingDelete{};
     char nameBuf[65]{};
     uint8_t nameLen = 0;
@@ -136,16 +150,36 @@ public:
     uint32_t deleted = 0;
     int deletedChannel = -1;
     void buildConversations();
+    int reactSel = -1, pickStart = 0;
+    uint32_t pickId = 0, pickFrom = 0;
+    bool inThread(uint32_t, uint32_t, uint8_t) const;
+    int matchedFromNewest(int);
+    bool selectMessage(int);
+    int resolveSelection();
+    int failedDM(uint32_t packetId = 0);
+    static constexpr int kMaxFiltered = 150;
+    uint16_t filtered[kMaxFiltered]{};
+    uint8_t chanList[8]{};
+    int filteredCount = 0, chanCount = 0;
+    int buildChannels(const char *) { return chanCount; }
+    uint32_t nodeNumAt(int);
+    void rememberListRow();
+    bool rebuildFiltered();
     int buildNodeList(uint16_t *, int, const char *);
     void handleChatKey(unsigned char);
     void deleteConversation(const Conv &c) { deleted = c.node; deletedChannel = c.isChan ? c.ch : -1; }
-    void openConv(int) {}
+    uint32_t opened = 0;
+    void openConv(int index) { if (index >= 0 && index < convCount) opened = conv[index].node; }
     void favNode(uint32_t, bool) {}
 };
 '''
 CPP += "constexpr int kMaxFavNodes" + section("constexpr int kMaxFavNodes", "// Case-insensitive substring")
 CPP += "void migrateDbFavourites()" + section("void migrateDbFavourites()", "const EnumOpt kRoleOpts2")
 CPP += node_less + node_list + conversations
+CPP += "bool AdvUI::inThread" + section("bool AdvUI::inThread", "// Stage the archive slice")
+CPP += "meshtastic_NodeInfoLite *nodeAt(int i) { return nodeDB->getMeshNodeByIndex(i); }\n"
+CPP += "uint32_t AdvUI::nodeNumAt" + section("uint32_t AdvUI::nodeNumAt", "void AdvUI::favEntry")
+CPP += "void AdvUI::rememberListRow" + section("void AdvUI::rememberListRow", "void AdvUI::drawPicker")
 CPP += r'''
 void AdvUI::handleChatKey(unsigned char c) {
     bool bksp = c == 8, enter = c == 13, up = c == 0xb5, down = c == 0xb6;
@@ -154,13 +188,48 @@ void AdvUI::handleChatKey(unsigned char c) {
 '''
 CPP += chat_keys + "\n}\n"
 CPP += "uint16_t translitSingle" + section("uint16_t translitSingle", "constexpr int kEmoteAdv")
-editor = section("    if (mode == MODE_SETNAME) {", "    if (mode == MODE_BTPIN) {")
+CPP += "const uint8_t kSecNode" + section("const uint8_t kSecNode", "Msg g_msgs[kMaxMsgs]")
+CPP += r"""
+struct BleScanHit { char name[24]{}, addr[18]{}; uint8_t type = 0; };
+BleScanHit hits[8];
+char g_peerAddr[18]{}, g_peerName[24]{};
+uint8_t g_peerType = 0;
+enum { BLE_IDLE, BLE_CONNECTING, BLE_PAIRING, BLE_CONNECTED };
+int g_linkState = BLE_IDLE, connects = 0, submitted = -1;
+bool g_linkConfigDone = false;
+bool bleScanHit(int i, BleScanHit *out) {
+    if (i < 0 || i >= 8) return false;
+    *out = hits[i]; return true;
+}
+void bleScanStart() {}
+void bleScanStop() {}
+void persistRadioCfg() {}
+bool bleAttemptMark() { return true; }
+bool bleDisconnect() { return true; }
+void bleConnectAsync(const char *, uint8_t) { connects++; }
+void bleCancelPin() {}
+void bleSubmitPin(uint32_t pin) { submitted = (int)pin; }
+void AdvUI::handleSettingsKey(unsigned char c) {
+    bool esc = c == 27, enter = c == 13, up = c == 0xb5, down = c == 0xb6;
+    if (mode == MODE_SETTINGS) {
+"""
+CPP += section("    if (mode == MODE_SETTINGS) {", "    if (mode == MODE_NETPAGE) {") + "\n}\n"
+CPP += r"""
+void AdvUI::handleBleKey(unsigned char c) {
+    bool esc = c == 27, enter = c == 13, bksp = c == 8, up = c == 0xb5, down = c == 0xb6;
+    if (mode == MODE_BLESCAN) {
+"""
+CPP += section("    if (mode == MODE_BLESCAN) {", "    if (mode == MODE_PICKLIST) {") + "\n}\n"
+CPP += "static bool remoteReady()" + section("static bool remoteReady()", "static bool sendAdminToNode")
+CPP += "static bool radioPicker" + section("static bool radioPicker", "static void drawTarget")
+CPP += "bool AdvUI::sameRadioText" + section("bool AdvUI::sameRadioText", "void AdvUI::drawSetName")
+editor = section("    if (mode == MODE_SETNAME && editTarget < 4", "    if (mode == MODE_BTPIN) {")
 CPP += r"""
 unsigned editMax(int target) { return target == 1 ? 4 : 63; }
 void AdvUI::handleEditorKey(unsigned char c) {
     bool esc = c == 27, enter = c == 13, bksp = c == 8;
     bool printable = c >= 0x20 && c < 0x7f;
-    if (mode == MODE_SETNAME) {
+    if (mode == MODE_SETNAME && editTarget < 4
 """
 CPP += editor + "\n}\n"
 CPP += r"""
@@ -180,13 +249,86 @@ void AdvUI::handleHelpKey(unsigned char c) {
     bool left = c == 0xb4, right = c == 0xb7, up = c == 0xb5, down = c == 0xb6;
     if (mode == MODE_INPUTHELP) {
 """
-CPP += section("    if (mode == MODE_INPUTHELP) {", "    if (c == AdvKeyboard::kLongEsc) {") + "\n}\n"
+CPP += section("    if (mode == MODE_INPUTHELP) {", "    if (c == AdvKeyboard::kLongEsc &&") + "\n}\n"
 rename = SOURCE.split("    // name (long / short): applied live, no reboot", 1)[1].split(
     "    if (editTarget == 1) {\n        utf8CopyValid(owner.short_name", 1
 )[0]
 CPP += "bool AdvUI::renameCompanion() {\n" + rename + "\nreturn false;\n}\n"
 CPP += r'''
+void scanBindsAddressAndType() {
+    AdvUI ui;
+    ui.mode = AdvUI::MODE_BLESCAN;
+    for (int i = 0; i < 9; ++i) ui.handleBleKey(0xb6);
+    assert(ui.bleSel == 7);
+    strcpy(hits[7].addr, "02:00:00:00:12:08");
+    strcpy(ui.displayedAddr, "02:00:00:00:12:07");
+    ui.handleBleKey(13);
+    assert(connects == 0);
+    strcpy(ui.displayedAddr, hits[7].addr);
+    hits[7].type = 1;
+    ui.handleBleKey(13);
+    assert(connects == 0);
+    ui.displayedType = 1;
+    ui.handleBleKey(13);
+    assert(connects == 1 && g_peerType == 1 && !strcmp(g_peerAddr, hits[7].addr));
+    for (int state : {BLE_CONNECTING, BLE_PAIRING}) {
+        g_linkState = state;
+        ui.handleBleKey('r'); ui.handleBleKey('f');
+        assert(connects == 1 && ui.mode == AdvUI::MODE_BLELINK && g_peerAddr[0]);
+    }
+    g_linkState = BLE_IDLE;
+}
+
+void pinRequiresSixDigits() {
+    AdvUI ui;
+    ui.mode = AdvUI::MODE_BLEPIN;
+    for (char c : std::string("0x1234")) ui.handleBleKey(c);
+    ui.handleBleKey(13);
+    assert(submitted == -1 && ui.mode == AdvUI::MODE_BLEPIN);
+    ui.handleBleKey('5'); ui.handleBleKey('6');
+    assert(!strcmp(ui.pinBuf, "012345"));
+    ui.handleBleKey(8); ui.handleBleKey(13);
+    assert(submitted == -1);
+    ui.handleBleKey('9'); ui.handleBleKey(13);
+    assert(submitted == 12349 && ui.mode == AdvUI::MODE_BLELINK);
+}
+
+void settingsGuardWrites() {
+    AdvUI ui;
+    ui.mode = AdvUI::MODE_SETTINGS;
+    ui.setSel = 6;
+    ui.handleSettingsKey(13); ui.handleSettingsKey(13);
+    assert(ui.setSection == 3 && ui.openedItem == -1);
+    ui.handleSettingsKey(27);
+    assert(ui.setSection == -1 && ui.setSel == 6);
+    ui.pickOriginal = ui.pickSel = 1;
+    assert(ui.sameRadioPick());
+    ui.pickSel = 0;
+    assert(!ui.sameRadioPick());
+    ui.mode = AdvUI::MODE_SETNAME; ui.editTarget = 2;
+    strcpy(ui.nameBuf, "868.000"); ui.nameLen = 7;
+    strcpy(ui.initialRadioText, ui.nameBuf);
+    ui.handleEditorKey(13);
+    assert(ui.mode == AdvUI::MODE_SETTINGS && ui.applied == 0);
+    ui.mode = AdvUI::MODE_SETNAME;
+    g_radioCompanion = true; g_linkState = BLE_CONNECTED;
+    ui.handleEditorKey(8); ui.handleEditorKey(13);
+    assert(ui.nameLen == 7 && ui.mode == AdvUI::MODE_SETNAME && ui.applied == 0);
+    g_linkConfigDone = true;
+    ui.handleEditorKey(8);
+    assert(ui.nameLen == 6);
+    g_linkState = BLE_IDLE;
+    ui.handleEditorKey(13);
+    assert(ui.mode == AdvUI::MODE_SETNAME && ui.applied == 0);
+    ui.handleEditorKey(27);
+    assert(ui.mode == AdvUI::MODE_SETTINGS);
+    g_radioCompanion = false; g_linkConfigDone = false;
+}
+
 int main() {
+    scanBindsAddressAndType();
+    pinRequiresSixDigits();
+    settingsGuardWrites();
     AdvUI ui;
     // Exercise the exact production transducer, including all letter cases.
     const auto transliterate = [](const char *keys, size_t cap = 200) {
@@ -297,6 +439,11 @@ int main() {
     g_msgs[g_msgCount++] = {200, 1, 0};
     ui.handleChatKey(13);
     assert(ui.deleted == 100 && !ui.confirmDel);
+    ui.deleteFailed = true;
+    ui.handleChatKey(13);
+    assert(ui.deleteFailed && ui.opened == 0);
+    ui.handleChatKey(27);
+    assert(!ui.deleteFailed);
     // Channel identities are independent of DM peer numbers and arrival order.
     ui = {};
     g_msgs[0] = {100, NODENUM_BROADCAST, 2}; g_msgCount = 1;
@@ -313,6 +460,37 @@ int main() {
     ui.handleChatKey(13);
     assert(!ui.confirmDel && ui.deleted == 0);
 
+    assert(ui.opened == 0);
+    ui = {};
+    g_msgs[0] = {100, 1, 0}; g_msgCount = 1;
+    ui.buildConversations();
+    g_msgs[g_msgCount++] = {200, 1, 0};
+    ui.handleChatKey(13);
+    assert(ui.sel == 1 && ui.opened == 100);
+    ui.handleChatKey(0xb5);
+    g_msgs[g_msgCount++] = {100, 1, 0};
+    ui.handleChatKey(13);
+    assert(ui.sel == 1 && ui.opened == 200);
+    // A channel can contain two senders using the same packet ID.
+    ui = {};
+    ui.selectedChannel = 2;
+    g_msgs[0] = {10, NODENUM_BROADCAST, 2, 91}; g_msgCount = 1;
+    assert(ui.selectMessage(0));
+    g_msgs[g_msgCount++] = {20, NODENUM_BROADCAST, 2, 91};
+    g_msgs[g_msgCount++] = {10, NODENUM_BROADCAST, 3, 92};
+    assert(ui.resolveSelection() == 0 && ui.reactSel == 1 && ui.pickFrom == 10);
+    g_msgs[0] = g_msgs[1]; g_msgCount = 1;
+    assert(ui.resolveSelection() == -1);
+    ui = {};
+    g_msgs[0] = {1, 100, 0, 1001, MSG_FAILED};
+    g_msgs[1] = {1, 100, 0, 1002, MSG_FAILED};
+    g_msgs[2] = {1, 200, 0, 1003, MSG_FAILED}; g_msgCount = 3;
+    assert(ui.failedDM() == 1 && ui.failedDM(1001) == 0);
+    g_msgs[1].status = 2;
+    assert(ui.failedDM(1002) == -1 && ui.failedDM() == 0);
+    ui.selectedChannel = 0;
+    assert(ui.failedDM() == -1);
+    g_msgCount = 0;
     reviewDb.nodes.push_back({1, 200, true, 0, false, "Self"});
     for (uint32_t i = 2; i <= 149; i++)
         reviewDb.nodes.push_back({i, 200-i, true, 1, false, "Zulu"});
@@ -323,6 +501,17 @@ int main() {
     assert(reviewDb.nodes[out[0]].num == 150);
     assert(ui.buildNodeList(out, 128, "") == 128);
     assert(reviewDb.nodes[out[0]].num == 150); // truncate AFTER ordering
+
+    ui = {};
+    assert(ui.rebuildFiltered() && ui.focusedNode == 150);
+    reviewDb.nodes[149].name = "Zzz";
+    assert(ui.rebuildFiltered() && ui.sel == 148 && ui.focusedNode == 150);
+    strcpy(ui.query, "Zulu"); ui.queryLen = 4;
+    assert(!ui.rebuildFiltered()); // disappeared before the keypress
+    ui.chanCount = 2; ui.chanList[0] = 2; ui.chanList[1] = 5; ui.sel = 1;
+    ui.rememberListRow();
+    std::swap(ui.chanList[0], ui.chanList[1]);
+    assert(ui.rebuildFiltered() && ui.sel == 0 && ui.focusedChannel == 5);
 
     g_radioCompanion = true;
     companion[0] = {10, 200, "Zulu", "AA", 2};

@@ -467,7 +467,12 @@ class HilRunnerTests(unittest.TestCase):
         wifi_shot = body.index('screenshot("wifi")')
         self.assertLess(wifi_draw, wifi_reset)
         self.assertLess(wifi_reset, wifi_shot)
-        mqtt_enable = body.index("g_demoNetActive = true;", wifi_shot)
+        dirty_enable = body.index("g_demoNetActive = true;", wifi_shot)
+        dirty_draw = body.index("drawNetPage();", dirty_enable)
+        dirty_reset = body.index("g_demoNetActive = false;", dirty_draw)
+        dirty_shot = body.index('screenshot("wifisave")')
+        self.assertLess(dirty_reset, dirty_shot)
+        mqtt_enable = body.index("g_demoNetActive = true;", dirty_shot)
         mqtt_draw = body.index("drawNetPage();", mqtt_enable)
         mqtt_reset = body.index("g_demoNetActive = false;", mqtt_draw)
         mqtt_shot = body.index('screenshot("mqtt")')
@@ -595,7 +600,7 @@ class HilRunnerTests(unittest.TestCase):
 
     def test_reply_render_and_resend_are_scoped(self):
         source = (ROOT / "overlay/src/advui/AdvUI.cpp").read_text()
-        render = source.split("if (replyId) { // a reply", 1)[1].split("if (chatAnchorMsgIdx", 1)[0]
+        render = source.split("if (replyId && !isSel) {", 1)[1].split("if (chatAnchorMsgIdx", 1)[0]
         self.assertIn("for (int q = i - 1; q >= 0; q--)", render)
         self.assertIn("srcs[q].m->id == replyId", render)
         self.assertNotIn("g_arch[q].id == replyId", render)
@@ -683,7 +688,43 @@ class HilRunnerTests(unittest.TestCase):
         self.assertEqual(hil.EXPECTED_DEMO_FRAMES[-19:], story_names)
         self.assertEqual(hil.EXPECTED_DEMO_FRAMES[-21:-19], ["ru1", "ru2"])
         self.assertIn("nordic", hil.EXPECTED_DEMO_FRAMES)
-        self.assertEqual(len(hil.EXPECTED_DEMO_FRAMES), 38)
+        self.assertEqual(len(hil.EXPECTED_DEMO_FRAMES), 53)
+
+    def test_long_selection_keeps_the_timestamp_and_all_four_rows(self):
+        pixels = bytearray(240 * 135)
+        for y in range(22, 86):
+            pixels[y * 240 + 1] = 0x1F
+        with self.assertRaisesRegex(hil.HilError, "first line"):
+            hil.check_long_selection(pixels)
+        pixels[30 * 240 + 6] = 0x92
+        hil.check_long_selection(pixels)
+        pixels[85 * 240 + 1] = 0
+        with self.assertRaisesRegex(hil.HilError, "reaction strip"):
+            hil.check_long_selection(pixels)
+
+    def test_key_hint_requires_both_direction_glyphs(self):
+        pixels = bytearray(240 * 135)
+        with self.assertRaises(hil.HilError):
+            hil.check_direction_keys("settings", pixels)
+        for x in (4, 10):
+            for i in range(5):
+                pixels[129 * 240 + x + i] = 0x1F
+                pixels[(127 + i) * 240 + x + 2] = 0x1F
+        hil.check_direction_keys("settings", pixels)
+        pixels[129 * 240 + 12] = 0
+        with self.assertRaises(hil.HilError):
+            hil.check_direction_keys("settings", pixels)
+
+    def test_ble_focus_is_visible_once_after_scrolling_and_absent_when_empty(self):
+        pixels = bytearray(240 * 135)
+        hil.check_ble_cursor("bleempty", pixels)
+        with self.assertRaises(hil.HilError):
+            hil.check_ble_cursor("ble6", pixels)
+        pixels[93 * 240 + 1] = 0x1F
+        hil.check_ble_cursor("ble8", pixels)
+        pixels[21 * 240 + 1] = 0x1F
+        with self.assertRaises(hil.HilError):
+            hil.check_ble_cursor("ble7", pixels)
 
     def test_visual_retries_one_transport_loss_after_a_proven_reboot(self):
         capture_one = mock.MagicMock()

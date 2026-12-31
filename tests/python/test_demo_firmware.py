@@ -14,6 +14,18 @@ class DemoFirmwareTests(unittest.TestCase):
             'Serial.println("@@DONE")', 1
         )[0]
 
+    def test_key_hints_fit_the_240_pixel_display(self):
+        calls = re.findall(r"drawKeys\(g, (.*?)\);", self.source, re.S)
+        self.assertGreater(len(calls), 20)
+        for call in calls:
+            for hint in re.findall(r'"([^"]+)"', call):
+                with self.subTest(hint=hint):
+                    self.assertTrue(hint.isascii())
+                    groups = hint.split("|")
+                    width = sum(len(group) * 6 - 3 * (" " in group) for group in groups)
+                    end = 4 + width + 7 * (len(groups) - 1)
+                    self.assertLessEqual(end, 214 if hint.startswith("Type") else 236)
+
     def test_promotional_story_uses_synthetic_identity_boundary(self):
         self.assertIn("constexpr uint32_t kDemoMe", self.source)
         self.assertIn("constexpr uint32_t kDemoPeer", self.source)
@@ -123,7 +135,7 @@ class DemoFirmwareTests(unittest.TestCase):
         battery = self.source.split("void batteryText", 1)[1].split(
             "bool batteryCharging()", 1
         )[0]
-        row = self.source.split("void drawNodeRow", 1)[1].split("void drawFooter", 1)[0]
+        row = self.source.split("void drawNodeRow", 1)[1].split("// Own battery as short text", 1)[0]
         network = self.source.split("void AdvUI::drawNetPage()", 1)[1].split(
             "// Companion: scan for Meshtastic nodes", 1
         )[0]

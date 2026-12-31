@@ -402,7 +402,10 @@ positive routing ACK, `MAX_RETRANSMIT` NAK and a key-driven failed-reply retry
 that preserves the original `reply_id` on the wire, malformed UTF-8 and protobuf, plus
 negative filters for non-packet envelopes, still-encrypted payloads, unrelated
 ports, route-discovery traffic, missing request IDs and malformed routing data.
-It also covers rendering, persistence and reboot recovery. It then feeds
+An incoming message must leave a pending quote or reaction on the original packet.
+A late ACK during retry confirmation must cancel the retry even if another DM failed.
+A rejected draft must retain the quote and text. The suite also covers rendering,
+persistence and reboot recovery. It then feeds
 48 more ordinary `FromRadio` messages on separate UI ticks, overflows the
 32-record live ring into the flash archive, and proves that a delayed routing
 ACK still updates the protected pending message. It also proves that reactions
@@ -451,7 +454,7 @@ leaving a thread and the explicit persistence path still flush synchronously.
 This is deliberately a hybrid fixture model. Behavioral input scenarios live on the host
 and are encoded as ordinary `FromRadio` protobufs; the device consumes them in
 RAM and, where persistence is under test, writes only its HIL namespace. Direct
-`Msg` array seeding is reserved for the 38-screen visual/stress matrix, where the
+`Msg` array seeding is reserved for the 53-screen visual/stress matrix, where the
 decoder is not the subject and dense state is useful. Writing production storage
 files directly would skip exactly the parsing, deduplication and migration logic
 the release gate is meant to verify.
@@ -480,8 +483,11 @@ either fixture, so configuration drift fails safely.
 `visual` renders controlled in-RAM fixtures, captures every major screen, then
 soft-reboots and verifies that the persisted real UI state is available again. Private/local
 evidence lands under `hil-artifacts/<timestamp>-*/` as `report.json`, `junit.xml`,
-raw RGB332 frames, PNGs when Pillow is installed, and SHA-256 hashes. Raw frames
-are diagnostic material, not public release artifacts.
+raw RGB332 frames, PNGs when Pillow is installed, and SHA-256 hashes. Keep these files
+private. The suite checks the arrow pixels in Settings, reactions and RU help.
+For a long reaction target it checks that the first line and four selected rows
+stay above the emoji strip. It checks the BLE cursor on rows six through eight
+and an empty scan. Scan results, PIN entry and sync states use synthetic data. This does not exercise over-the-air GATT pairing.
 
 The tag workflow consumes only the exact ordered `a01`..`a19` frames declared in
 `docs/img/demo-story.json`. `scripts/demo_media.py` checks every source PNG is a

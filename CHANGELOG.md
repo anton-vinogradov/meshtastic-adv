@@ -5,6 +5,30 @@ release notes remain available on the [GitHub Releases page](https://github.com/
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+### Changed
+
+- Chats, nodes and search use a single blue cursor. Stars mark favourites even
+  when an unread envelope shares the row. The cursor follows the same contact
+  or channel when a new message changes the order.
+- Direct chats distinguish a node acknowledgement from a channel relay.
+  Preview a failed DM with Enter, then press Enter again to resend or Esc to
+  cancel. A late acknowledgement cancels the retry.
+- Quotes and reactions stay on the selected message as new ones arrive.
+  A local send error leaves the quote and draft visible together.
+- BLE scan scrolls through all eight results and shows the selected address.
+  Pairing masks the six-digit PIN. Connection, sync and ready states have
+  separate hints.
+- Settings identify the device being edited and warn before a restart.
+  The first region screen shows how to switch to a BLE companion.
+
+### Verification
+
+- The radio-silent hardware suite checks 53 frames, including cursor position
+  on long BLE lists, and exercises retry cancellation and incoming messages
+  during selection. BLE fixtures do not test physical pairing.
+
 ## [1.1.2] - 2026-10-09
 
 ### Fixed
@@ -519,7 +543,8 @@ The 1.0 release line delivered the following product and release-engineering sco
   cannot reuse stale output, and prereleases cannot enter stable distribution
   channels.
 
-[Unreleased]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/anton-vinogradov/meshtastic-adv/compare/v1.0.19...v1.1.0

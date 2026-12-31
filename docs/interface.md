@@ -43,18 +43,19 @@ Your recent conversations — DMs and channels mixed, newest first.
    KSV: back online
    Neva Bridge                     12:30
    > see you there                         <- ">" = the last message is ours
- type find   Tab: all nodes
+ Enter open   Tab nodes  Type find  Del erase
 ```
 
-- **Row = conversation.** Channels are prefixed `#` (cyan), favourites are yellow, a red
-  envelope marks unread. The preview shows the sender's short name in channels and `>` when
-  the last word was yours.
+- The blue row with a cyan edge is the cursor. A yellow star marks each favourite. A red envelope marks unread messages. A row can show both.
+- If a new message changes the order, the cursor follows the same chat, node or channel. In search, **Del** removes one letter and **Esc** returns to Chats.
+- Channels start with `#`. Their previews include the sender’s short name. A `>` marks your own messages.
+- In Chats, **Del** shows the conversation you are about to erase. **Enter** deletes its messages and archive on this Cardputer. **Esc** cancels.
 - **Enter** opens the conversation **at the first unread message**.
 - **← / →** favourite / un-favourite the selected contact or channel.
 - **Type** to search known nodes and channels, or press **Tab** to browse the full list.
   For a direct message, choose the recipient’s node. Rows marked `#` are channels.
 - In companion mode a small **Bluetooth rune** next to the title shows the link state
-  (green = linked, yellow = reconnecting, red = down).
+  (green when ready, yellow while connecting, pairing or syncing, red when offline).
 
 ### Node list (Tab)
 
@@ -66,7 +67,7 @@ Enabled channels appear first, followed by known nodes. Each row opens a convers
  ✉ ksv-relay      ▂▄▆_   →1   4m    CLI
  * SPb Gate       ▂▄▆█   →0   now   RTR    <- * favourite (yellow)
    Neva Bridge    ▁___   →3   12m   RTR
- </>fav  ENTER open  type find  ESC/Tab chats
+ Enter open  ← star  Type find  Tab chats
 ```
 
 - **Sort:** unread first → favourites → nodes you talk to → everyone else by hop distance.
@@ -96,7 +97,7 @@ the middle, the compose bar sits at the bottom.
  14:02 < yes! near the bridge              <- their reply to it
  14:03 > 👍
  _                                    RU   <- compose bar · input-mode badge
- type  Tab emoji  <reply  >react
+ Enter send  Fn+L lang  Fn+H keys  Esc drop
 ```
 
 - **Every message** carries a compact local `HH:MM` (set your UTC offset in Settings) and a
@@ -104,17 +105,19 @@ the middle, the compose bar sits at the bottom.
   sender's short name. Messages that arrive before the clock has synced are remembered by
   their uptime moment and get their real stamps backfilled the instant time arrives (within
   the same boot; across a power loss the arrival time is genuinely unknowable and stays blank).
-- **Delivery status** — a yellow dot means the message is pending. A red ✗ marks a failure.
-  - **Direct message** — a green ✓ means the recipient’s node acknowledged delivery. The app cannot tell whether the person read it.
-  - **Channel** — a green ✓ means your node heard a neighbour relay the packet. Other members may still miss it. A cyan ✓ on older broadcasts means the app sent them without tracking delivery.
-  - **Retry a direct message** — when the footer shows `ENTER resend`, press **Enter** to retry the most recent failed DM in this conversation. Check the message first. Newer messages may already have arrived or gone through. This shortcut only works in direct chats.
+- **Delivery**. A yellow dot means the node is waiting for confirmation. Check the time beside the status, especially if you have sent more than one message.
+  - **Direct message**. A green ✓ and `Delivered to node` mean the recipient’s node acknowledged delivery. The app cannot tell whether the person read it. With `No ACK`, the message may still have arrived.
+  - **Channel**. A green ✓ and `Relay heard` mean a neighbour repeated the packet. `No relay heard` means your node heard no repeat. Neither tells you how many people received it. A cyan ✓ marks an older, untracked broadcast.
+  - **Retry a direct message**. At `Enter review retry`, press **Enter** to preview the latest failed DM. Check the recipient, time and text. **Esc** cancels. A second **Enter** resends it and may create a duplicate. If a late ACK arrives or the record disappears, the retry is cancelled.
+  - If the local queue rejects a draft, the error, quote and text stay visible. **Enter** tries again. **Esc** discards the draft.
 - **↑ / ↓** scroll the history — **hold to keep scrolling** (arrows auto-repeat everywhere,
   and so does backspace while erasing text); opening a thread auto-jumps to the first unread.
 - **Scrolling past the top pages into the flash archive**: messages evicted from the live
   window aren't gone — the newest 256 land in an archive on internal flash, and ↑ at the top
-  of the thread walks back through them 8 at a time (the footer shows `history N/K`;
-  ↓ keeps walking back toward newer; **ESC** leaves the chat as usual). Deleting a chat
-  wipes its archive too.
+  of the thread walks back through them 8 at a time. While the footer shows `History N/K`,
+  **↓** moves forward and **Enter** returns to the latest messages. Typing also returns
+  to the latest messages. The first key does not enter text. **Esc** leaves the chat.
+  Deleting a chat also erases its archive.
 - **Type** and hit **Enter** to send. **Fn+L** toggles the Cyrillic transliteration layer
   (the `RU`/`EN` badge on the compose bar; the choice persists). It's phonetic:
   `zh`→ж · `sh`→ш · `ch`→ч · `sch`→сч · `w`/`shch`→щ · `ya`→я · `yu`→ю · `yo`→ё · `ye`→э · `y`→ы ·
@@ -128,11 +131,11 @@ the middle, the compose bar sits at the bottom.
   editor. Also available at **Settings → Device → RU keys**. Shift capitalizes the
   first letter of a combination (`Shch` → Щ, or simply `W`); digits and punctuation pass through.
 - **Quote or react** — in the open conversation, press **←** for a quoted reply or **→** for a reaction.
-  Use **↑ / ↓** to select a message, then press **Enter**.
+  Use **↑ / ↓** to select a message, then press **Enter**. The selection stays on that message as new ones arrive.
   - **Reply** — type your reply and press **Enter** to send. If the original is still loaded, a framed excerpt appears above your reply.
   - **React** — choose an emoji with **← / →** and press **Enter** to send it. Reactions appear under the original message.
-  - If the footer shows `old msg: no id`, the message lacks the packet ID needed for both actions. Select another message or press **Esc**.
-- **ESC** goes back. The footer's right corner always shows **our own battery**.
+  - If the footer shows `No packet ID.`, the message lacks the packet ID needed for both actions. Select another message or press **Esc**.
+- **Esc** goes back. While reading, the bottom right shows the Cardputer battery.
 
 ### Settings (long-press ESC anywhere)
 
@@ -148,8 +151,7 @@ a section (or WiFi / MQTT / Radio directly), ESC steps back up.
 | **Device** | **UTC** — offset picker with city labels, drives all timestamps · **Clock** — the device time, `not set` until it syncs; type `HH:MM` to set it by hand when there's no phone, NTP or GPS node around (the clock resets on every reboot, and messages received while it's unset stay timeless) · **Screen** — auto-off timeout (15 s … 5 min or never; default 5 min) · **Font** — where the Unicode font came from (`flash` / `sd` / `off`), read-only |
 | **Radio**  | **Onboard (Cap LoRa)** or **Companion via BLE** — see below                |
 
-**↑/↓** move, **Enter** edits (or toggles), **ESC** backs out. Changes that affect the radio
-(everything under LoRa, WiFi / MQTT, Radio mode) reboot the device to apply.
+Use **↑/↓** to move the cursor. **Enter** edits a value or toggles a switch. Check the target in the header. After a WiFi or MQTT change, **Esc** saves and restarts the Cardputer. The Radio picker warns before a mode switch. If you use BLE and see the region picker on first boot, press **Esc** and choose **Radio → Companion via BLE**.
 
 In **companion mode** the Node and LoRa sections show — and edit — **the linked node**
 instead (see below); WiFi / MQTT / Device / Radio stay local to the Cardputer.
@@ -159,26 +161,13 @@ instead (see below); WiFi / MQTT / Device / Radio stay local to the Cardputer.
 The Cardputer uses a compatible Meshtastic node over Bluetooth LE. You can keep the node’s firmware and leave the Cap off.
 Disconnect the phone app first and keep it disconnected while the Cardputer uses the link.
 
-1. **Scan** — after the reboot you land in *Find node*: nearby Meshtastic nodes with names
-   and signal. `↑/↓` choose, **Enter** connects, **R** rescans.
-2. **Pairing** — if prompted, enter the six-digit PIN shown on the node or set in its Bluetooth settings.
-   Press **Enter**. The Cardputer saves the pairing and tries to reconnect after a reboot.
-3. **Linked** — the node's contacts and channels download and you land in Chats. Everything
-   above — PKI-encrypted DMs, delivery checkmarks, reactions, replies, channels — now goes
-   through the linked node's radio.
+1. **BLE scan** shows five rows at a time. Use **↑/↓** to browse up to eight results. For duplicate names, compare the selected address. **Enter** connects, **R** scans again and **Esc** opens Settings.
+2. **BLE pairing** masks the digits. Use the six-digit PIN displayed or configured on the node. **Del** corrects a digit. Press **Enter** once all six digits are in.
+3. **Syncing** means the link is up and contacts and channels are loading. Chats opens when the node is ready.
 
-While linked, the **Bluetooth rune** in the Chats header tracks the connection, and
-**Settings → Radio** becomes a status page: link state, packets received, the node's id,
-link signal (dB), **the node's battery**, and how many nodes have synced. **R** forces a
-reconnect, **F** forgets the node (back to scan), **ESC** just leaves — the link stays up.
-Drops auto-reconnect in the background.
+Select the current companion mode in **Settings → Radio** to check the connection, node ID, signal and external battery. **Esc** opens Chats and leaves the link active. After a drop, the Cardputer retries automatically. **R** retries now and **F** forgets the peer. Both keys are unavailable during connection and pairing.
 
-**Settings drive the node remotely**, the way the phone app does: **Name / Short** and the
-**Channel** name apply instantly over the link (the channel object round-trips with its key,
-so the rename can't break encryption), while **Region / Preset / Frequency** make the node
-save and reboot itself — the screen drops to the Radio status page and the link comes back
-on its own. Screenless nodes usually pair with the stock PIN `123456` (the PIN screen
-reminds you).
+You can edit the linked node after it connects and finishes syncing. The node applies name and channel edits live. Changes to its region, preset or frequency restart that node. Wait for reconnection.
 
 > 📱 The node has a single Bluetooth slot — close the Meshtastic phone app while the
 > Cardputer is linked, or they'll steal the connection from each other.

@@ -56,7 +56,7 @@ Every `v*` tag is held until the exact source passes the hardware-free tests,
 both firmware builds and size budgets, then a real Cardputer ADV on a trusted
 runner. The physical gate is radio-silent and identity-bound; it replays ordinary
 serialized `FromRadio` traffic through the production decoder, drives the real UI,
-overflows and reloads persistent history, checks 38 framebuffer captures, reboots,
+overflows and reloads persistent history, checks 53 framebuffer captures, reboots,
 and finally restores and verifies the exact application bytes users will receive.
 That restored production image must then survive repeated complete, read-only WiFi
 config/NodeDB downloads for at least two minutes without a reconnect or reboot.
@@ -130,6 +130,7 @@ Everything is keyboard-driven. The footer of each screen shows the live hints.
 | Chats (home) | *type* | search known nodes and channels |
 | Chats (home) | **Tab** | switch to the full node list (and back) |
 | Conversation | *type* · **Enter** | write a reply · send |
+| Failed direct message | **Enter** · **Enter** | review the recipient and text, then resend. **Esc** cancels |
 | Conversation | **Fn+L** | toggle Cyrillic (translit) input |
 | Lists / conversation / editor | **Fn+H** | complete Cyrillic key map; Esc returns without changing the draft |
 | Conversation | **Tab** | emoji palette |
@@ -137,7 +138,7 @@ Everything is keyboard-driven. The footer of each screen shows the live hints.
 | Conversation | **ESC** | back |
 | Anywhere | **long-press ESC** | open Settings |
 
-In Settings, **↑/↓** move, **Enter** edits (toggles for on/off items), **ESC** goes back. Changing anything under LoRa, WiFi/MQTT or Radio mode reboots to apply. Enabling WiFi turns Bluetooth off (Meshtastic behaviour).
+In Settings, use **↑/↓** to move the cursor and **Enter** to edit or toggle an item. Check the target in the header before you save. After a WiFi or MQTT change, **Esc** saves and restarts the Cardputer. Enabling WiFi disables Bluetooth.
 
 ## Companion mode: drive another node over BLE
 

@@ -23,6 +23,8 @@ signatures = [
     "int labelWidth(lgfx::LGFXBase *g, const char *s)",
     "void printLabel(lgfx::LGFXBase *g, int x, int y, const char *s, uint16_t color)",
     "void fitWidth(lgfx::LGFXBase *g, char *s, int budget)",
+    "void appendEllipsis(lgfx::LGFXBase *g, char *s, size_t capacity, int budget)",
+    "void fitName(lgfx::LGFXBase *g, char *s, size_t capacity, int budget)",
     "int bitmapGlyphWidth(uint32_t cp)",
     "int bitmapGlyph(uint32_t cp, uint8_t *out)",
     "int wrapLine(lgfx::LGFXBase *g, const char *s, int maxW, char *out, int outCap)",
@@ -160,6 +162,12 @@ int main() {
         char compact[32] = u8"ÄÅÖäåö";
         sanitizeDisplay(compact);
         assert(strcmp(compact, nordic) == 0);
+        char cropped[] = u8"ÄÅÖäåö";
+        fitName(&g, cropped, sizeof(cropped), 45);
+        assert(!strcmp(cropped, u8"ÄÅ...") && labelWidth(&g, cropped) == 45);
+        char continued[8] = u8"ÄÅÖ";
+        appendEllipsis(&g, continued, sizeof(continued), 100);
+        assert(!strcmp(continued, u8"ÄÅ..."));
         char name[32] = u8"ÄÅÖäåö";
         fitWidth(&g, name, 27);
         assert(strcmp(name, u8"ÄÅÖ") == 0 && labelWidth(&g, name) == 27);

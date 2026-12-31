@@ -35,7 +35,9 @@ HIL_ENV = "m5stack-cardputer-adv-advui-hil"
 RELEASE_ENV = "m5stack-cardputer-adv-advui"
 EXPECTED_DEMO_FRAMES = [
     "splash", "nodes", "chat", "react", "chats", "emoji", "settings", "lora", "utc",
-    "wifi", "mqtt", "unicode", "nordic", "stress", "bscan", "bpin", "blink", "ru1", "ru2",
+    "radio", "region", "wifi", "wifisave", "mqtt", "unicode", "nordic", "stress",
+    "bscan", "ble6", "ble7", "ble8", "bleempty", "bpin", "blink", "sync",
+    "retry", "arrived", "longpick", "draft", "erase", "full", "nomatch", "ru1", "ru2",
     *[f"a{i:02d}" for i in range(1, 20)],
 ]
 PRODUCTION_WIFI_MIN_SOAK_DUMPS = 8
@@ -2009,6 +2011,8 @@ class HilSession:
                     # firmware reaches its transactional reboot. The visual
                     # suite can then retry the whole deterministic dump once.
                     continue
+                if (width, height) != (240, 135):
+                    raise HilError(f"{name}: unexpected screen dimensions {width}x{height}")
                 pixels = b"".join(bytes.fromhex(row) for row in rows)
                 if len(pixels) != width * height or len(set(pixels)) < 2:
                     raise HilError(f"{name}: blank or truncated framebuffer")
@@ -2041,10 +2045,38 @@ class HilSession:
         names = [str(frame["name"]) for frame in frames]
         if names != EXPECTED_DEMO_FRAMES:
             raise HilError(f"demo frame set/order mismatch: {names}")
+        for name in ("ble6", "ble7", "ble8", "bleempty"):
+            check_ble_cursor(name, (directory / f"{name}.rgb332").read_bytes())
+        for name in ("settings", "a12", "ru1"):
+            check_direction_keys(name, (directory / f"{name}.rgb332").read_bytes())
+        check_long_selection((directory / "longpick.rgb332").read_bytes())
         stress = next(frame for frame in frames if frame["name"] == "stress")
         if int(stress["colors"]) < 4:
             raise HilError(f"stress frame lost rendered content: {stress}")
         return frames
+
+
+def check_long_selection(pixels: bytes) -> None:
+    # Four selected rows above the reaction strip. The first includes the grey timestamp.
+    if any(pixels[y * 240 + 1] != 0x1F for y in range(22, 86)):
+        raise HilError("longpick: selected message is not visible above the reaction strip")
+    if not any(0x92 in pixels[y * 240 + 4:y * 240 + 49] for y in range(23, 38)):
+        raise HilError("longpick: scrolled past the first line of the selected message")
+
+
+def check_direction_keys(name: str, pixels: bytes) -> None:
+    # Font0 can silently drop control characters. Check the actual two 5x5 arrow cells.
+    for x in (4, 10):
+        count = sum(pixels[y * 240 + x + dx] == 0x1F for y in range(127, 132) for dx in range(5))
+        if count != 9:
+            raise HilError(f"{name}: missing or clipped direction key at {x}")
+
+
+def check_ble_cursor(name: str, pixels: bytes) -> None:
+    # RGB332 cyan on the left margin, independent of BLE names and RSSI.
+    rows = [i for i in range(5) if pixels[(21 + 18 * i) * 240 + 1] == 0x1F]
+    if rows != ([] if name == "bleempty" else [4]):
+        raise HilError(f"{name}: expected one visible cursor on the last row or none for an empty scan, got {rows}")
 
 
 def write_png(path: Path, pixels: bytes, width: int, height: int) -> None:
@@ -2241,6 +2273,7 @@ def smoke(fixture: dict[str, object], artifacts: Path) -> Report:
                 for selected in range(1, 7):
                     session.key("D", {"mode": "settings", "set_sel": str(selected)})
                 state = session.key("~", {"mode": "settings", "set_section": "3"})
+                session.key("~", {"mode": "settings", "set_section": "3"})
                 frame = session.frame("settings"); digests.append(frame["fnv"])
                 session.key("^", {"mode": "settings", "set_section": "-1"})
                 session.home()
@@ -2399,6 +2432,53 @@ def message_flow(fixture: dict[str, object], artifacts: Path) -> Report:
             return {"dm_and_channel": results}
 
         report.check("ui/delete-confirmation-bound-across-incoming-message", delete_confirmation_identity_case)
+
+        def late_ack_case():
+            session.clear()
+            for packet in (0xDA11, 0xDA12):
+                session.inject(make_text_frame(me, source, packet, "Check the bridge"))
+                session.inject(make_routing_frame(source, me, packet, 5))
+            session.inject(make_text_frame(me, source, 0xDA13, "Newer message"))
+            session.inject(make_routing_frame(source, me, 0xDA13, 0))
+            session.home()
+            session.key("~", {"mode": "node", "failed": "2", "delivered": "1"})
+            session.key("~", {"retry": "0000da12", "shown": "1", "sending": "0"})
+            session.inject(make_routing_frame(source, me, 0xDA12, 0))
+            session.wait_state({"delivered": "2", "failed": "1"})
+            after = session.key("~", {"retry": "00000000", "failed": "1", "sending": "0", "radio_tx": "0"})
+            session.clear()
+            return after
+
+        report.check("ui/retry-late-ack-never-substitutes-another-dm", late_ack_case)
+
+        def selection_case():
+            session.clear()
+            session.inject(make_text_frame(source, me, 0xDA21, "Original"))
+            session.home()
+            session.key("~", {"mode": "node"})
+            session.key(">", {"picked": "0000da21"})
+            session.key("~", {"mode": "node", "strip": "1"})
+            session.inject(make_text_frame(source, me, 0xDA22, "Incoming"))
+            session.frame("node")
+            locked = session.wait_state({"picked": "0000da21", "strip": "1", "read": "0", "id": "0000da22"})
+            session.key("^", {"strip": "0", "picked": "0000da21"})
+            session.frame("node")
+            session.wait_state({"picked": "0000da21", "read": "0"})
+            session.key("^", {"picked": "00000000"})
+            session.key("<", {"picked": "0000da22"})
+            session.inject(make_text_frame(source, me, 0xDA23, "One more"))
+            session.key("~", {"mode": "compose", "draft_reply": "0000da22"})
+            draft = session.key("a", {"mode": "compose"})
+            session.fault_next_send(32)
+            rejected = session.key("~", {
+                "compose": draft["compose"], "mode": "compose", "draft_reply": "0000da22",
+                "messages": "3", "send_error": "2", "radio_tx": "0",
+            })
+            session.key("^", {"mode": "node", "draft_reply": "00000000"})
+            session.clear()
+            return {"selection": locked, "rejected": rejected}
+
+        report.check("ui/reaction-and-quote-stay-with-original-on-arrival", selection_case)
 
         def cyrillic_input_case():
             session.clear()
@@ -2675,6 +2755,10 @@ def message_flow(fixture: dict[str, object], artifacts: Path) -> Report:
                 session.wait_state({"sending": "0", "delivered": "0", "failed": "1"}),
                 {"err": "32"},
             )
+            preview = {"mode": "node", "retry": f"{request_id:08x}", "shown": "1", "sending": "0", "failed": "1"}
+            session.key("~", preview)
+            session.key("^", {"retry": "00000000", "sending": "0", "failed": "1"})
+            session.key("~", preview)
             retried = session.key("~", {"mode": "node", "sending": "1", "failed": "0"})
             retry_id = int(retried["id"], 16)
             if retry_id == request_id:
@@ -2707,6 +2791,7 @@ def message_flow(fixture: dict[str, object], artifacts: Path) -> Report:
                 session.wait_state({"sending": "0", "failed": "1"}),
                 {"delivered": "1", "reply": "00001001"},
             )
+            session.key("~", {"retry": "00002002", "shown": "1", "sending": "0", "failed": "1"})
             retried = require_fields(
                 session.key("~", {"sending": "1", "failed": "0"}),
                 {"tx_reply": "00001001", "reply": "00001001"},

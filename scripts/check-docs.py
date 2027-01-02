@@ -22,7 +22,7 @@ HTML_ID_RE = re.compile(r"\bid=[\"']([^\"']+)[\"']", re.IGNORECASE)
 
 
 def public_documents(root: Path) -> list[Path]:
-    paths = [root / "README.md", root / "README.ru.md", root / "HARDWARE.md", root / "CHANGELOG.md"]
+    paths = [root / "AGENTS.md", root / "README.md", root / "README.ru.md", root / "HARDWARE.md", root / "CHANGELOG.md"]
     paths.extend(sorted((root / "hil").glob("*.md")))
     paths.extend(sorted((root / "docs").glob("*.md")))
     paths.extend(sorted((root / "docs").glob("*.html")))

@@ -60,8 +60,10 @@ jobs:
 
           run_json=$(mktemp)
           jobs_json=$(mktemp)
+          artifacts_json=$(mktemp)
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$run_json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?per_page=100" > "$jobs_json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" > "$artifacts_json"
           jq -e --arg tag "$REPAIR_TAG" --arg sha "$tag_commit" '
             .event == "push" and .head_branch == $tag and .head_sha == $sha and
             .path == ".github/workflows/build.yml" and .status == "completed" and
@@ -73,21 +75,32 @@ jobs:
             ([.jobs[] | select(.name == "release-hil" and .conclusion == "success")] | length) == 1 and
             ([.jobs[] | select(.name == "release" and .conclusion == "failure")] | length) == 1
           ' "$jobs_json" >/dev/null
+          python scripts/verify_release_run.py resolve-artifacts \
+            --run-json "$run_json" \
+            --jobs-json "$jobs_json" \
+            --artifacts-json "$artifacts_json" \
+            --run-id "$SOURCE_RUN_ID" \
+            --tag "$REPAIR_TAG" \
+            --commit "$tag_commit" \
+            --require-catalog-bundle \
+            --github-output "$GITHUB_OUTPUT"
 
-      - name: Download the host verification report
+      - name: Download the exact host verification report
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: host-verification
-          path: host-verification
+          artifact-ids: ${{ steps.source.outputs.host_artifact_id }}
+          merge-multiple: true
+          path: repair-host
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Download the firmware verification report
+      - name: Download the exact firmware verification report
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: firmware-verification
-          path: firmware-verification
+          artifact-ids: ${{ steps.source.outputs.firmware_verification_artifact_id }}
+          merge-multiple: true
+          path: repair-firmware-verification
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
@@ -95,7 +108,8 @@ jobs:
       - name: Download the exact firmware artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: firmware-factory
+          artifact-ids: ${{ steps.source.outputs.firmware_artifact_id }}
+          merge-multiple: true
           path: repair-firmware
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
@@ -104,8 +118,19 @@ jobs:
       - name: Download the exact privacy-safe HIL evidence
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: release-hil-evidence
+          artifact-ids: ${{ steps.source.outputs.hil_artifact_id }}
+          merge-multiple: true
           path: repair-hil
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the exact staged catalog bundle
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ steps.source.outputs.catalog_artifact_id }}
+          merge-multiple: true
+          path: repair-catalog
           repository: ${{ github.repository }}
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
@@ -117,25 +142,27 @@ jobs:
           mkdir -p /tmp/tag-source
           git archive "$REPAIR_TAG" -- \
             docs/unifont.bin docs/img/demo-story.json docs/img/mockup.json \
-            docs/img/device.png docs/img/m5burner-cover.png \
-            docs/m5burner-card.txt scripts/demo_media.py scripts/mkcover.py \
-            scripts/mkm5burner.sh | tar -x -C /tmp/tag-source
+            docs/img/device.png docs/img/m5burner-cover.png docs/m5burner-card.txt \
+            scripts \
+            | tar -x -C /tmp/tag-source
           python -m pip install --require-hashes --no-deps -r requirements/pip.txt
           python -m pip install --require-hashes -r requirements/release.txt
           python /tmp/tag-source/scripts/demo_media.py verify \
             --story /tmp/tag-source/docs/img/demo-story.json \
             --mockup /tmp/tag-source/docs/img/mockup.json \
+            --photo /tmp/tag-source/docs/img/device.png \
             --media repair-hil/media
+          expected_frames=$(PYTHONPATH=/tmp/tag-source/scripts python -c 'import hil; print(len(hil.EXPECTED_DEMO_FRAMES))')
           jq -se -f scripts/check-release-reports.jq \
-            host-verification/report.json firmware-verification/report.json repair-hil/report.json >/dev/null
-          jq -e '
-            .failures == 0 and .hil_flash_attempted == true and
-            .production_restored == true and .configuration_preserved == true and
-            .filesystem_captured == true and .filesystem_restored == true and
-            .production_wifi_validated == true and .zoo_hil.validated == true
-          ' repair-hil/usb/summary.json >/dev/null
+            repair-host/report.json repair-firmware-verification/report.json repair-hil/report.json >/dev/null
+          python scripts/verify_release_run.py verify-evidence \
+            --host-dir repair-host \
+            --firmware-verification-dir repair-firmware-verification \
+            --firmware-dir repair-firmware \
+            --hil-dir repair-hil \
+            --expected-demo-frames "$expected_frames"
           python /tmp/tag-source/scripts/mkcover.py \
-            --source repair-hil/media/demo.gif --output /tmp/m5burner-cover.png
+            --source repair-hil/media/demo.gif --output /tmp/m5burner-cover-rebuilt.png
 
           mapfile -t factories < <(find repair-firmware -type f -name '*.factory.bin' -print)
           test "${#factories[@]}" -eq 1
@@ -146,6 +173,16 @@ jobs:
             MESHTASTIC_MERGED_OUT=/tmp/expected-merged.bin \
             MESHTASTIC_REPO_ROOT="$GITHUB_WORKSPACE" \
             bash /tmp/tag-source/scripts/mkm5burner.sh "${REPAIR_TAG#v}"
+          python scripts/verify_release_run.py verify-catalog-bundle \
+            --bundle-dir repair-catalog \
+            --tag "$REPAIR_TAG" \
+            --version "${{ steps.source.outputs.version }}" \
+            --commit "${{ steps.source.outputs.tag_commit }}" \
+            --run-id "${{ inputs.source_run_id }}" \
+            --merged-bin /tmp/expected-merged.bin \
+            --expected-listing /tmp/tag-source/docs/m5burner-card.txt
+          PYTHONPATH=scripts python -c 'import pathlib,verify_catalog_release as c; c.verify_cover_bytes_match(pathlib.Path("/tmp/m5burner-cover-rebuilt.png").read_bytes(), pathlib.Path("repair-catalog/m5burner-cover.png").read_bytes(), "staged CI cover")'
+          cp repair-catalog/m5burner-cover.png /tmp/m5burner-cover.png
 
       - name: Publish and verify the repaired M5Burner version
         env:

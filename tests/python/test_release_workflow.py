@@ -1,7 +1,9 @@
 import json
 import os
 import re
+import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github/workflows/build.yml").read_text()
 REPAIR_WORKFLOW = (ROOT / ".github/workflows/repair-m5burner.yml").read_text()
 FINISH_WORKFLOW = (ROOT / ".github/workflows/finish-release.yml").read_text()
+CATALOG_WORKFLOW = (ROOT / ".github/workflows/verify-catalogs.yml").read_text()
 
 
 def job(name: str) -> str:
@@ -41,13 +44,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for flag in ("required", "validated", "ownership_preserved", "release_acknowledged"):
             self.assertIn(f".zoo_hil.{flag} == true", FINISH_WORKFLOW)
 
-    def test_recovery_downloads_all_three_reports_from_the_failed_run(self):
+    def test_recovery_downloads_exact_artifacts_from_the_failed_run(self):
         for workflow in (REPAIR_WORKFLOW, FINISH_WORKFLOW):
-            for artifact in ("host-verification", "firmware-verification", "release-hil-evidence"):
-                step = workflow.split(f"name: {artifact}\n", 1)[1].split("\n      - ", 1)[0]
+            self.assertEqual(workflow.count("artifact-ids:"), 5)
+            for artifact in ("host", "firmware_verification", "firmware", "hil", "catalog"):
+                key = "artifact-ids: ${{ steps.source.outputs." + artifact + "_artifact_id }}"
+                step = next(s for s in workflow.split("\n      - ") if key in s)
                 self.assertIn("run-id: ${{ inputs.source_run_id }}", step)
                 self.assertIn("repository: ${{ github.repository }}", step)
-            self.assertIn("jq -se -f scripts/check-release-reports.jq", workflow)
+                self.assertIn("merge-multiple: true", step)
             self.assertIn(".release_factory_sha256", workflow)
 
     def test_recovery_checks_each_job_including_legacy_full_hil(self):
@@ -310,7 +315,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
         block = job("firmware")
         install = block.index("python -m pip install --require-hashes -r hil/requirements.txt")
         cover_tests = block.index("tests.python.test_m5burner_publish")
+        catalog_tests = block.index("tests.python.test_verify_catalog_release")
+        run_tests = block.index("tests.python.test_verify_release_run")
         self.assertLess(install, cover_tests)
+        self.assertLess(install, catalog_tests)
+        self.assertLess(install, run_tests)
 
     def test_release_assets_remain_bound_to_tag_after_main_checkout(self):
         block = job("release")
@@ -535,8 +544,18 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn('refs/remotes/origin/main || {', stage)
             self.assertIn("release tag is no longer reachable from current main", stage)
 
+    def test_linux_release_lock_uses_its_python_abi_and_pinned_pip(self):
+        # The release lock contains a single Linux x86_64 Pillow wheel for CPython 3.11.
+        for flow in (job("release"), REPAIR_WORKFLOW, FINISH_WORKFLOW, CATALOG_WORKFLOW):
+            self.assertEqual(re.findall(r"python-version: '([^']+)'", flow), ["3.11"])
+            installs = re.findall(r"python -m pip install --require-hashes ([^\n]+)",
+                                  flow.replace("\\\n", " "))
+            self.assertEqual(len(installs), 2)
+            self.assertRegex(installs[0], r"^--no-deps\s+-r (?:/tmp/tag-source/)?requirements/pip\.txt$")
+            self.assertRegex(installs[1], r"^\s*-r (?:/tmp/release-requirements|(?:/tmp/tag-source/)?requirements/release)\.txt$")
+
     def test_external_actions_and_python_installs_are_immutable(self):
-        for workflow in (WORKFLOW, REPAIR_WORKFLOW, FINISH_WORKFLOW):
+        for workflow in (WORKFLOW, REPAIR_WORKFLOW, FINISH_WORKFLOW, CATALOG_WORKFLOW):
             for reference in re.findall(r"(?m)^\s+uses:\s+([^\s#]+)", workflow):
                 if reference.startswith("docker://"):
                     self.assertIn("@sha256:", reference)
@@ -628,6 +647,190 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertLess(final.index("--attempts 1 --delay 0"), first_edit)
         self.assertLess(final.index("--verify-existing-latest-only"), first_edit)
         self.assertLess(final.index("steps.pages.outputs.site_commit"), first_edit)
+        self.assertIn("scripts/verify_release_run.py resolve-artifacts", FINISH_WORKFLOW)
+        self.assertIn("--require-catalog-bundle", FINISH_WORKFLOW)
+        self.assertIn("scripts/verify_release_run.py verify-evidence", FINISH_WORKFLOW)
+        self.assertIn("scripts/verify_release_run.py verify-catalog-bundle", FINISH_WORKFLOW)
+        self.assertIn(".release_factory_sha256", FINISH_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.host_artifact_id }}", FINISH_WORKFLOW)
+        self.assertIn(
+            "artifact-ids: ${{ steps.source.outputs.firmware_verification_artifact_id }}",
+            FINISH_WORKFLOW,
+        )
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.firmware_artifact_id }}", FINISH_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.hil_artifact_id }}", FINISH_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.catalog_artifact_id }}", FINISH_WORKFLOW)
+
+    def test_stage_catalog_bundle_before_publication_and_track_moderation_afterwards(self):
+        block = job("release")
+        staging = block.index("- name: Stage exact tagged release inputs")
+        draft = block.index("- name: Prepare or repair the draft GitHub release")
+        verify_draft = block.index("- name: Verify exact draft assets before distribution")
+        stage_bundle = block.index("- name: Stage exact catalog release bundle before external writes")
+        upload_bundle = block.index("- name: Upload exact catalog release bundle")
+        m5burner = block.index("- name: Publish to M5Burner")
+        site = block.index("- name: Refresh or verify the installer image on main")
+        publish = block.index("- name: Publish the GitHub release after every distribution gate")
+        self.assertLess(staging, draft)
+        self.assertLess(draft, verify_draft)
+        self.assertLess(verify_draft, stage_bundle)
+        self.assertLess(stage_bundle, upload_bundle)
+        self.assertLess(upload_bundle, m5burner)
+        self.assertLess(m5burner, site)
+        self.assertLess(site, publish)
+        self.assertEqual(block.count("- name: Stage exact catalog release bundle before external writes"), 1)
+        self.assertEqual(block.count("- name: Upload exact catalog release bundle"), 1)
+        self.assertIn("name: release-catalog-bundle", block[upload_bundle:m5burner])
+        self.assertIn("cp scripts/verify_release_run.py /tmp/verify_release_run.py", block[:draft])
+        self.assertIn("python scripts/verify_release_run.py verify-downloaded-binaries", block[:draft])
+        for flow in (block, FINISH_WORKFLOW):
+            self.assertNotIn("webburner_evidence_json", flow)
+            self.assertNotIn("verify_catalog_release.py verify", flow)
+            self.assertLess(flow.rindex("gh release edit"), flow.index("GITHUB_STEP_SUMMARY"))
+            self.assertIn("WebBurner and LauncherHub", flow)
+            self.assertIn("docs/catalog-maintenance.md", flow)
+        self.assertIn("steps.tagged.outputs.prerelease == 'false' && "
+                      "steps.site.outputs.latest_stable_tag == github.ref_name", block)
+        self.assertIn("scripts/verify_release_run.py resolve-artifacts", REPAIR_WORKFLOW)
+        self.assertIn("--require-catalog-bundle", REPAIR_WORKFLOW)
+        self.assertIn("scripts/verify_release_run.py verify-evidence", REPAIR_WORKFLOW)
+        self.assertIn("scripts/verify_release_run.py verify-catalog-bundle", REPAIR_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.host_artifact_id }}", REPAIR_WORKFLOW)
+        self.assertIn(
+            "artifact-ids: ${{ steps.source.outputs.firmware_verification_artifact_id }}",
+            REPAIR_WORKFLOW,
+        )
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.firmware_artifact_id }}", REPAIR_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.hil_artifact_id }}", REPAIR_WORKFLOW)
+        self.assertIn("artifact-ids: ${{ steps.source.outputs.catalog_artifact_id }}", REPAIR_WORKFLOW)
+
+    def test_catalog_verification_only_reads_the_current_stable_release(self):
+        flow = CATALOG_WORKFLOW
+        self.assertIn("workflow_dispatch:", flow)
+        self.assertIn("contents: read", flow)
+        self.assertIn("github.ref == 'refs/heads/main'", flow)
+        self.assertNotRegex(flow, r": write|self-hosted|secrets\.|continue-on-error|gh release edit|git push")
+        self.assertIn("WEBBURNER_EVIDENCE_JSON: ${{ inputs.webburner_evidence_json }}", flow)
+        self.assertIn("materialize-webburner-evidence", flow)
+        self.assertIn("prerelease=false", flow)
+        self.assertIn("/releases/latest", flow)
+        self.assertIn('git show "$commit:docs/m5burner-card.txt"', flow)
+        self.assertIn("--cover docs/img/m5burner-cover.png", flow)
+        self.assertIn('--webburner-evidence "$RUNNER_TEMP/receipt.json"', flow)
+        self.assertLess(flow.index("verify_catalog_release.py prepare-published"),
+                        flow.index("verify_catalog_release.py verify"))
+        before, after = flow.split("verify_catalog_release.py verify")
+        self.assertIn("\n          check_current_release\n", before)
+        self.assertIn("\n          check_current_release\n", after)
+
+    def test_finish_and_repair_keep_independent_4_4_1_gate_before_evidence_check(self):
+        for name, workflow, prefix in (
+            ("finish-release.yml", FINISH_WORKFLOW, "finish"),
+            ("repair-m5burner.yml", REPAIR_WORKFLOW, "repair"),
+        ):
+            with self.subTest(workflow=name):
+                self.assertLess(workflow.index("jq -se -f scripts/check-release-reports.jq"),
+                                workflow.index("python scripts/verify_release_run.py verify-evidence"))
+                self.assertIn(f"{prefix}-host/report.json", workflow)
+                self.assertIn(f"{prefix}-firmware-verification/report.json", workflow)
+                self.assertIn(f"{prefix}-hil/report.json", workflow)
+                self.assertRegex(
+                    workflow,
+                    rf"python scripts/verify_release_run\.py verify-evidence\s+\\\n"
+                    rf"\s+--host-dir {prefix}-host\s+\\\n"
+                    rf"\s+--firmware-verification-dir {prefix}-firmware-verification\s+\\\n"
+                    rf"\s+--firmware-dir {prefix}-firmware\s+\\\n"
+                    rf"\s+--hil-dir {prefix}-hil\s+\\\n"
+                    rf'\s+--expected-demo-frames "\$expected_frames"',
+                )
+
+    def test_repair_and_finish_tag_archives_resolve_expected_demo_frames_in_isolated_cwd(self):
+        for name, workflow in (
+            ("repair-m5burner.yml", REPAIR_WORKFLOW),
+            ("finish-release.yml", FINISH_WORKFLOW),
+        ):
+            with self.subTest(workflow=name):
+                match = re.search(
+                    r'git archive "\$[A-Z_]+" -- \\\n(.*?)\| tar -x -C /tmp/tag-source',
+                    workflow,
+                    re.S,
+                )
+                self.assertIsNotNone(match, f"missing git archive block in {name}")
+                raw_paths = match.group(1).replace("\\\n", " ")
+                archive_paths = shlex.split(raw_paths)
+                self.assertIn("scripts", archive_paths)
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp)
+                    tag_source = tmp_path / "tag-source"
+                    empty_cwd = tmp_path / "empty-cwd"
+                    tag_source.mkdir()
+                    empty_cwd.mkdir()
+
+                    tar_bytes = subprocess.run(
+                        ["git", "archive", "--format=tar", "HEAD", "--", *archive_paths],
+                        cwd=ROOT,
+                        check=True,
+                        capture_output=True,
+                    ).stdout
+                    subprocess.run(
+                        ["tar", "-x", "-C", str(tag_source)],
+                        input=tar_bytes,
+                        check=True,
+                        capture_output=True,
+                    )
+
+                    extracted_scripts = (tag_source / "scripts").resolve()
+                    probe = (
+                        "import hil, json, pathlib; "
+                        "print(json.dumps({"
+                        "'frames': len(hil.EXPECTED_DEMO_FRAMES), "
+                        "'hil': str(pathlib.Path(hil.__file__).resolve()), "
+                        "'zoo_hil': str(pathlib.Path(hil.zoo_hil.__file__).resolve()), "
+                        "'hil_tunnel': str(pathlib.Path(hil.hil_tunnel.__file__).resolve())"
+                        "}))"
+                    )
+                    res = subprocess.run(
+                        [sys.executable, "-S", "-c", f"import site; {probe}"],
+                        cwd=empty_cwd,
+                        env={
+                            "PATH": os.environ.get("PATH", ""),
+                            "PYTHONPATH": str(extracted_scripts),
+                        },
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertEqual(res.returncode, 0, res.stderr)
+                    payload = json.loads(res.stdout.strip())
+                    self.assertGreater(payload["frames"], 0)
+                    self.assertEqual(payload["hil"], str(extracted_scripts / "hil.py"))
+                    self.assertEqual(payload["zoo_hil"], str(extracted_scripts / "zoo_hil.py"))
+                    self.assertEqual(
+                        payload["hil_tunnel"],
+                        str(extracted_scripts / "hil_tunnel.py"),
+                    )
+
+    def test_stable_release_rules_cover_each_publication_destination(self):
+        rules = (ROOT / "AGENTS.md").read_text()
+        self.assertIn("docs/catalog-maintenance.md", rules)
+        for channel in ("GitHub Releases", "GitHub Pages", "M5Burner", "WebBurner", "LauncherHub"):
+            self.assertIn(channel, rules)
+        self.assertIn("1897200000000001593", rules)
+        self.assertIn("discussions/24", rules)
+
+    def test_catalog_maintenance_shell_blocks_contain_no_angle_bracket_redirection_placeholders(self):
+        guide = (ROOT / "docs/catalog-maintenance.md").read_text(encoding="utf-8")
+        shell_blocks = re.findall(r"```sh\n(.*?)```", guide, re.S)
+        for command in ("prepare-published", "record-webburner", "verify-catalogs.yml",
+                        "verify-existing-latest-only", "verify_catalog_release.py verify "):
+            self.assertIn(command, "\n".join(shell_blocks))
+        for block in shell_blocks:
+            subprocess.run(["bash", "-n"], input=block, text=True, check=True)
+            self.assertIsNone(
+                re.search(r"<[A-Za-z0-9_-]+>", block),
+                f"unsafe <placeholder> in sh block:\n{block}",
+            )
 
     def test_release_tooling_excludes_fixed_python_vulnerabilities(self):
         for relative in ("hil/requirements.txt", "requirements/release.txt"):

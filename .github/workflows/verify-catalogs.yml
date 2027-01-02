@@ -1,0 +1,65 @@
+name: verify published catalogs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub Latest tag
+        required: true
+        type: string
+      webburner_evidence_json:
+        description: Public download receipt from record-webburner (no account data)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify-catalogs:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11'
+      - name: Read the public WebBurner receipt
+        env:
+          WEBBURNER_EVIDENCE_JSON: ${{ inputs.webburner_evidence_json }}
+        run: |
+          python scripts/verify_release_run.py materialize-webburner-evidence \
+            --env-var WEBBURNER_EVIDENCE_JSON --output "$RUNNER_TEMP/receipt.json"
+      - name: Match both storefronts to the published release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag_outputs=$(python scripts/release_tag.py "$TAG")
+          grep -qx 'prerelease=false' <<<"$tag_outputs"
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD
+          check_current_release() {
+            git fetch --no-tags origin main:refs/remotes/origin/main
+            test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
+            python scripts/verify_release_ref.py --tag "$TAG" --commit "$commit"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          }
+          check_current_release
+          python -m pip install --require-hashes --no-deps -r requirements/pip.txt
+          python -m pip install --require-hashes -r requirements/release.txt
+          git show "$commit:docs/m5burner-card.txt" > "$RUNNER_TEMP/listing.txt"
+          # The installer commit carries the cover generated after the tag.
+          python scripts/verify_catalog_release.py prepare-published \
+            --tag "$TAG" --listing "$RUNNER_TEMP/listing.txt" --output-dir "$RUNNER_TEMP/release"
+          binary="$RUNNER_TEMP/release/meshtastic-adv-cardputer-adv-merged.bin"
+          python scripts/verify_catalog_release.py verify \
+            --version "${TAG#v}" --bin "$binary" --listing "$RUNNER_TEMP/listing.txt" \
+            --cover docs/img/m5burner-cover.png --webburner-evidence "$RUNNER_TEMP/receipt.json"
+          check_current_release
+          echo "$TAG · WebBurner receipt and LauncherHub download match $(sha256sum "$binary" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"

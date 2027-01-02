@@ -526,6 +526,25 @@ prove that the physical LCD is lit; an injected key can prove navigation but not
 that every keyboard switch closes. Those last columns are genuine physical HIL,
 not problems software-only assertions can honestly claim to cover.
 
+Third-party launcher compatibility (`M5Launcher 3.1.0` microSD and online OTA
+catalog installs, including live `0x8000` partition-table resolution and
+`2,264,068`-byte `AUF2` `data/font` verification without `/unifont.bin` on SD;
+`0x340000` is the `data/font` offset in `Meshtastic ADV`'s own merged image) is
+likewise outside automated USB HIL: follow the blank spare-device bench
+protocol in [m5launcher-bench.md](m5launcher-bench.md) and validate its local
+receipt with `scripts/verify_m5launcher_bench.py` before changing launcher
+claims in public installation guides.
+
+Physical over-the-air BLE GATT interoperability (`Settings -> Radio -> Companion
+via BLE` on a dedicated previously unpaired blank spare Cardputer ADV with
+`Cap LoRa-1262` detached and no SD profile, paired without operator chat/admin
+writes to a dedicated owned stock BLE Meshtastic test node with confirmed
+pre-power sub-GHz TX disablement or physical RF isolation across passkey
+pairing, inbound Cyrillic/Latin-1 rendering without SD, manual `R` reconnect,
+peer-reboot reconnect, and cold-boot bond reuse) follows
+[ble-companion-bench.md](ble-companion-bench.md) and validates its local
+receipt with `scripts/verify_ble_companion_bench.py`.
+
 ## Release gate
 
 Version tags (`v*`) do not publish immediately. After host and firmware checks,
@@ -552,11 +571,16 @@ virtual environment under `RUNNER_TEMP`. It deliberately does not use
 non-relocatable and require privileged access to `/Users/runner/hostedtoolcache`.
 
 Tags must use SemVer syntax. A stable `vX.Y.Z` tag requires configured M5Burner
-credentials and updates both M5Burner and the web installer; either channel
+credentials and updates both classic M5Burner and the web installer; either channel
 failing its exact public verification blocks the GitHub Release. A tag such as
 `vX.Y.Z-rc.1` passes the same build and physical HIL gates but is published as a
 GitHub prerelease with `latest=false`; it cannot replace either stable
 distribution channel. Malformed tags fail before publication.
+
+After a new stable Latest goes public, follow the [project rules](../AGENTS.md)
+and [publication checklist](../docs/catalog-maintenance.md). Submit the
+published merged image to the existing WebBurner card. Verify WebBurner and
+LauncherHub separately after moderation. Neither check requires another USB run.
 
 Configure the protected GitHub environment `release-hil` with:
 

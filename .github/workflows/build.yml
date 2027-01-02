@@ -87,7 +87,9 @@ jobs:
         run: |
           python -m unittest \
             tests.python.test_demo_media \
-            tests.python.test_m5burner_publish -v
+            tests.python.test_m5burner_publish \
+            tests.python.test_verify_catalog_release \
+            tests.python.test_verify_release_run -v
 
       - name: Firmware verification
         run: python scripts/verify.py --firmware-only --artifacts hil-artifacts/ci-firmware
@@ -353,6 +355,9 @@ jobs:
         id: tagged
         run: |
           python scripts/release_tag.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          python scripts/verify_release_run.py verify-downloaded-binaries \
+            --firmware-dir release-input \
+            --hil-summary release-hil-public/usb/summary.json
           factory=$(find release-input -type f -name '*.factory.bin' -print -quit)
           test -n "$factory"
           cp "$factory" /tmp/fw.bin
@@ -360,6 +365,7 @@ jobs:
           cp scripts/check-installer.py /tmp/check-installer.py
           cp scripts/mkm5burner.sh /tmp/mkm5burner.sh
           cp scripts/m5burner_publish.py /tmp/m5burner_publish.py
+          cp scripts/verify_release_run.py /tmp/verify_release_run.py
           cp scripts/verify_web_publish.py /tmp/verify_web_publish.py
           cp scripts/verify_release_ref.py /tmp/verify_release_ref.py
           cp scripts/verify_github_release.py /tmp/verify_github_release.py
@@ -467,10 +473,33 @@ jobs:
             --asset "meshtastic-adv-hero.gif=meshtastic-adv-hero.gif" \
             --asset "meshtastic-adv-demo.gif=meshtastic-adv-demo.gif"
 
+      - name: Stage exact catalog release bundle before external writes
+        if: steps.tagged.outputs.prerelease == 'false'
+        run: |
+          python /tmp/verify_release_run.py stage-catalog-bundle \
+            --tag "$GITHUB_REF_NAME" \
+            --version "${{ steps.tagged.outputs.version }}" \
+            --commit "${{ steps.tagged.outputs.tag_commit }}" \
+            --run-id "$GITHUB_RUN_ID" \
+            --merged-bin meshtastic-adv-cardputer-adv-merged.bin \
+            --cover /tmp/m5burner-cover.png \
+            --listing /tmp/m5burner-card.txt \
+            --output-dir /tmp/release-catalog-bundle
+          echo "Catalog staging inputs (recorded before any external catalog write):"
+          echo "  TAG=\"${GITHUB_REF_NAME}\""
+          echo "  RUN_ID=\"${GITHUB_RUN_ID}\""
+          echo "  MERGED_SHA256=\"$(jq -r .merged_sha256 /tmp/release-catalog-bundle/catalog-manifest.json)\""
+          echo "  COVER_SHA256=\"$(jq -r .cover_sha256 /tmp/release-catalog-bundle/catalog-manifest.json)\""
+
+      - name: Upload exact catalog release bundle
+        if: steps.tagged.outputs.prerelease == 'false'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-catalog-bundle
+          path: /tmp/release-catalog-bundle
+
       - name: Publish to M5Burner
-        # Pushes the merged image as a new version of our M5Burner entry — the
-        # source both Burner and the M5Launcher catalog install from. A stable
-        # release is incomplete until its public-catalog postcondition passes.
+        # Classic M5Burner has its own catalog. Check the two other storefronts after release.
         if: steps.tagged.outputs.prerelease == 'false'
         env:
           M5B_EMAIL: ${{ secrets.M5BURNER_EMAIL }}
@@ -700,3 +729,19 @@ jobs:
             gh release edit "$canonical_latest" --latest
             test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)" = "$canonical_latest"
           fi
+
+      - name: Show outstanding post-release publications
+        if: steps.tagged.outputs.prerelease == 'false' && steps.site.outputs.latest_stable_tag == github.ref_name
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "### $TAG · Post-release checklist"
+            echo "Merged SHA-256: $(sha256sum meshtastic-adv-cardputer-adv-merged.bin | cut -d' ' -f1)"
+            echo
+            echo "- [ ] Submit this version once on the existing WebBurner card. Track moderation."
+            echo "- [ ] Verify public WebBurner and LauncherHub downloads separately."
+            echo "- [ ] Review both languages and follow up on the relevant issues."
+            echo
+            echo "[Instructions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/catalog-maintenance.md)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -14,7 +14,7 @@
   <link rel="alternate" hreflang="ru" href="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
   <link rel="alternate" hreflang="x-default" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
   <link rel="icon" href="./img/m5burner-cover.png" type="image/png" />
-  <link rel="stylesheet" href="./site.css?sha256=866b4a0050fc93cb581214440a92b2d6884cbe5dcdd051661b87f1524778debf" />
+  <link rel="stylesheet" href="./site.css?sha256=560df12a8a9ad73ee81491b2e2944447ebe2d68926177619e8ddfe877e9d95ee" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Meshtastic ADV" />
   <meta property="og:locale" content="ru_RU" />
@@ -34,7 +34,7 @@
   <meta name="twitter:image:alt" content="Чат в Meshtastic ADV на экране M5Stack Cardputer ADV" />
   <script type="module" src="./vendor/esp-web-tools/install-button.js?sha256=46128e030adf46ce3876ac28ca2103ee842cc50526e49409e8430e3b4c795f79"></script>
   <script defer src="./installer.js?sha256=a2d0cf047f93ef96a2d5104d063007d3b803f70fa9b1f0a9205982472e81241d"></script>
-  <script defer src="./site.js?sha256=c60c6aa6c2405578fc554ce2bb50fcb4c160f834d41b6104a1cd8803421bcaaf"></script>
+  <script defer src="./site.js?sha256=3fe248b818fc1689994cc7deec0d44a14aa836d6207c9ddc9b67e6e2b97772ba"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">К содержанию</a>
@@ -140,7 +140,7 @@
       <div>
         <p class="eyebrow">Интерактивное демо</p>
         <h2 id="practice-title">Попробуйте личный чат</h2>
-        <p>Ответьте TrailOps. Выберите ноду, наберите короткое сообщение и посмотрите, что означает галочка.</p>
+        <p>Ответьте TrailOps. Узнайте, что означает галочка и когда повторная отправка может создать дубль.</p>
         <p>Для пробы нужен только браузер. Сообщения остаются на этой странице.</p>
         <a href="#install">К установке →</a>
       </div>
@@ -163,8 +163,26 @@
           </div>
           <div id="outgoing" hidden>
             <p class="outgoing"><span id="sent" dir="auto"></span> <b id="mark" aria-hidden="true"></b></p>
-            <p id="pending" tabindex="-1">Жёлтая точка означает, что ждём подтверждения доставки.</p>
-            <button type="button" id="deliver">Подтвердить доставку →</button>
+            <div id="pending" tabindex="-1">
+              <p id="resent" hidden>Вы повторно отправили то же сообщение.</p>
+              <p>Жёлтая точка означает, что ждём подтверждения доставки.</p>
+              <button type="button" id="deliver">Подтвердить доставку →</button>
+              <button type="button" id="miss">А если подтверждение не придёт?</button>
+            </div>
+            <div id="unconfirmed" tabindex="-1" hidden>
+              <p><b>No ACK</b> · Подтверждение не пришло. TrailOps всё равно мог получить сообщение.</p>
+              <button type="button" id="review">Проверить перед повтором <kbd>Enter</kbd></button>
+            </div>
+            <div id="retry" tabindex="-1" hidden>
+              <p id="destination"><b>Повторить?</b> · TrailOps · <time id="sent-time"></time></p>
+              <p id="duplicate">Проверьте текст выше. TrailOps может получить сообщение дважды.</p>
+              <button type="button" id="resend" aria-describedby="destination sent duplicate">Повторить в демо <kbd>Enter</kbd></button>
+              <button type="button" id="cancel-retry">Отменить <kbd>Esc</kbd></button>
+            </div>
+            <button type="button" id="late-ack" hidden>Показать позднее подтверждение</button>
+            <div id="late" tabindex="-1" hidden>
+              <p>✓ Нода подтвердила доставку с задержкой. Повторной отправки не было.</p>
+            </div>
             <div id="received" tabindex="-1" hidden>
               <p class="incoming">Понял, жду у моста!</p>
               <p>Зелёная галочка подтверждает доставку на ноду. Она не показывает, прочитал ли человек сообщение.</p>

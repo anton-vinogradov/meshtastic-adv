@@ -9,7 +9,7 @@ const base = "https://example.invalid/meshtastic-adv/";
 const versions = require("../../docs/versions/index.json");
 
 async function checkPage(browser, file, width) {
-  const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+  const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: "reduce", hasTouch: width === 320 });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
@@ -63,6 +63,70 @@ async function checkPage(browser, file, width) {
     assert.equal(await page.inputValue("#draft"), "");
     assert.ok(await page.isHidden("#received"));
   }
+  const showFailure = async () => {
+    await page.fill("#draft", "<b>Тест</b>" + "x".repeat(45));
+    await page.dispatchEvent("#draft", "keydown", { key: "Enter", isComposing: true });
+    assert.ok(await page.isVisible("#draft"));
+    await page.click("#send");
+    await page.click("#miss");
+    assert.equal(await page.textContent("#mark"), "×");
+    assert.match(await page.textContent("#unconfirmed"), /No ACK/);
+    assert.ok(await page.isHidden("#resend"));
+    assert.ok(await page.isHidden("#pending"));
+  };
+  await showFailure();
+  const original = await page.textContent("#sent");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  assert.ok(await page.isVisible("#retry"));
+  assert.match(await page.textContent("#sent-time"), /^\d\d:\d\d$/);
+  assert.match(await page.textContent("#retry"), /TrailOps/);
+  assert.match(await page.textContent("#retry"), /twice|дважды/);
+  assert.equal(await page.locator("#sent b").count(), 0);
+  assert.ok(await page.isHidden("#resent"));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isVisible("#unconfirmed"));
+  await page.click("#review");
+  await page.press("#cancel-retry", "Enter");
+  assert.ok(await page.isHidden("#retry"));
+  assert.equal(await page.textContent("#sent"), original);
+  await page.click("#review");
+  await page.click("#late-ack");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.textContent("#mark"), "✓");
+  assert.ok(await page.isVisible("#late"));
+  for (const id of ["retry", "resent", "received", "late-ack", "unconfirmed"]) {
+    assert.ok(await page.isHidden("#" + id));
+  }
+  for (const useKeys of [true, false]) {
+    await page.click("#restart");
+    await page.click("#contact");
+    await showFailure();
+    if (useKeys) {
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+    } else {
+      const activate = id => width === 320 ? page.tap(id) : page.click(id);
+      await activate("#review");
+      assert.ok(await page.isVisible("#retry"));
+      assert.ok(await page.isHidden("#resent"));
+      await activate("#resend");
+    }
+    assert.equal(await page.textContent("#sent"), original);
+    assert.equal(await page.textContent("#mark"), "●");
+    assert.ok(await page.isVisible("#resent"));
+    assert.ok(await page.isHidden("#miss"));
+    assert.ok(await page.isHidden("#late-ack"));
+    await page.click("#deliver");
+    assert.ok(await page.isVisible("#received"));
+    assert.equal(await page.textContent("#mark"), "✓");
+  }
+  await page.click("#restart");
+  assert.equal(await page.textContent("#sent-time"), "");
+  assert.equal(await page.textContent("#sent"), "");
+  assert.equal(await manifest(), "./manifest.json");
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   await page.close();

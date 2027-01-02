@@ -394,12 +394,19 @@ summary { color: var(--ink); cursor: pointer; font-weight: 900; }
 .practice-screen button { cursor: pointer; text-align: left; }
 .practice-screen button:enabled:hover { border-color: var(--cyan); }
 #contact span { float: right; }
-#send, #deliver { color: var(--cyan); }
+#send, #deliver, #review { color: var(--cyan); }
+#mark.failed, #unconfirmed b { color: var(--red); }
+#duplicate, #resend { color: var(--amber); }
+#late { color: var(--green); }
+.practice-screen button kbd { white-space: nowrap; }
+.practice-screen [tabindex="-1"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
 #send:disabled { cursor: default; color: var(--quiet); }
 #restart { width: auto; background: transparent; border: 0; color: var(--dim); }
 #channel-hint, #pending, #mark { color: var(--amber); }
 .incoming, .outgoing { padding: 9px 14px; border-left: 3px solid var(--cyan); background: var(--panel); }
-.outgoing { text-align: right; border: 0; border-right: 3px solid var(--green); overflow-wrap: anywhere; }
+.outgoing { text-align: right; border: 0; border-right: 3px solid var(--amber); overflow-wrap: anywhere; }
+.outgoing:has(.failed) { border-color: var(--red); }
+.outgoing:has(.delivered) { border-color: var(--green); }
 #mark.delivered { color: var(--green); }
 
 .feature-grid { grid-template-columns: repeat(3, 1fr); }

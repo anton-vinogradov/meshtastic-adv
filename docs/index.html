@@ -14,7 +14,7 @@
   <link rel="alternate" hreflang="ru" href="https://anton-vinogradov.github.io/meshtastic-adv/ru.html" />
   <link rel="alternate" hreflang="x-default" href="https://anton-vinogradov.github.io/meshtastic-adv/" />
   <link rel="icon" href="./img/m5burner-cover.png" type="image/png" />
-  <link rel="stylesheet" href="./site.css?sha256=866b4a0050fc93cb581214440a92b2d6884cbe5dcdd051661b87f1524778debf" />
+  <link rel="stylesheet" href="./site.css?sha256=560df12a8a9ad73ee81491b2e2944447ebe2d68926177619e8ddfe877e9d95ee" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Meshtastic ADV" />
   <meta property="og:locale" content="en_US" />
@@ -34,7 +34,7 @@
   <meta name="twitter:image:alt" content="Meshtastic ADV running a real chat UI on the M5Stack Cardputer ADV" />
   <script type="module" src="./vendor/esp-web-tools/install-button.js?sha256=46128e030adf46ce3876ac28ca2103ee842cc50526e49409e8430e3b4c795f79"></script>
   <script defer src="./installer.js?sha256=a2d0cf047f93ef96a2d5104d063007d3b803f70fa9b1f0a9205982472e81241d"></script>
-  <script defer src="./site.js?sha256=c60c6aa6c2405578fc554ce2bb50fcb4c160f834d41b6104a1cd8803421bcaaf"></script>
+  <script defer src="./site.js?sha256=3fe248b818fc1689994cc7deec0d44a14aa836d6207c9ddc9b67e6e2b97772ba"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -140,7 +140,7 @@
       <div>
         <p class="eyebrow">Interactive demo</p>
         <h2 id="practice-title">Try a private chat</h2>
-        <p>Reply to TrailOps. Pick the node, type a short message and see what the check mark means.</p>
+        <p>Reply to TrailOps. Find out what the check mark means and when a second attempt could send the same message twice.</p>
         <p>This exercise runs in your browser. It needs no device and sends nothing to the mesh.</p>
         <a href="#install">Install on Cardputer ADV →</a>
       </div>
@@ -163,8 +163,26 @@
           </div>
           <div id="outgoing" hidden>
             <p class="outgoing"><span id="sent" dir="auto"></span> <b id="mark" aria-hidden="true"></b></p>
-            <p id="pending" tabindex="-1">The yellow dot means the message is waiting for confirmation.</p>
-            <button type="button" id="deliver">Simulate delivery →</button>
+            <div id="pending" tabindex="-1">
+              <p id="resent" hidden>You sent the same message again.</p>
+              <p>The yellow dot means the message is waiting for confirmation.</p>
+              <button type="button" id="deliver">Simulate delivery →</button>
+              <button type="button" id="miss">What if no confirmation arrives?</button>
+            </div>
+            <div id="unconfirmed" tabindex="-1" hidden>
+              <p><b>No ACK</b> · No confirmation came back. TrailOps may still have received your message.</p>
+              <button type="button" id="review">Review before resending <kbd>Enter</kbd></button>
+            </div>
+            <div id="retry" tabindex="-1" hidden>
+              <p id="destination"><b>Retry DM?</b> · TrailOps · <time id="sent-time"></time></p>
+              <p id="duplicate">Check the message above. TrailOps could get it twice.</p>
+              <button type="button" id="resend" aria-describedby="destination sent duplicate">Resend in demo <kbd>Enter</kbd></button>
+              <button type="button" id="cancel-retry">Cancel <kbd>Esc</kbd></button>
+            </div>
+            <button type="button" id="late-ack" hidden>Simulate a late confirmation</button>
+            <div id="late" tabindex="-1" hidden>
+              <p>✓ The node confirmed delivery late. Nothing was resent.</p>
+            </div>
             <div id="received" tabindex="-1" hidden>
               <p class="incoming">Copy. See you there!</p>
               <p>A green ✓ confirms delivery to the node. It does not tell you whether the person read your message.</p>
